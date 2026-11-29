@@ -1943,6 +1943,8 @@ function buildProgressReport(){
     var isMU   = basis==='MU';
     var isProv = basis==='PROV';
     var isLMV3 = tariff==='LMV3';
+    // STANDING EXCLUSION (29-Nov-2026, permanent): Progress Report excludes LMV3 & LMV7 entirely
+    if(tariff==='LMV3'||tariff==='LMV7'||tariff==='35'||tariff==='38'||tariff==='72'||tariff==='74') return;
     // SM detection
     var serial = String(r.METER_SERIAL_NBR||r.SERIAL_NBR||r.MTR_SRL_NO||'').trim().toUpperCase().replace(/^'/,'');
     var mrSrc2 = '';
