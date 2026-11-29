@@ -1932,8 +1932,10 @@ function buildProgressReport(){
     var t = ssMap[ss].tots;
     var out = Math.max(0, parseFloat(r.AMOUNT_PAYABLE||r.OUTSTANDING||0)||0);
     var ca  = parseFloat(r.CA||0)||0;
-    // AGE E/M ELECT SUPPLY MES (7149043000) - CA fixed at 1.44 Cr
-    if(String(r.ACCT_ID).trim()==='7149043000') ca = 14443931;
+    // STANDING FIX (29-Nov-2026, permanent): removed stale hardcoded CA override for
+    // AGE E/M ELECT SUPPLY MES (7149043000, 1.44 Cr) — was inflating 132 KV HASARI's
+    // CURR. ASST. by ~76L vs the real billed CA (now ~0.68 Cr) and vs buildCYAgg(),
+    // which never had this override. Use the real r.CA like every other consumer.
     var lp  = Math.max(0, parseFloat(r.LAST_PAYMENT_AMOUNT||r.PAY_AMT||0)||0);
     var lpDate = r.LAST_PAY_DATE||r.PAY_DATE||'';
     var tariff = String(r.CATEGORY||r.SUPPLY_TYPE||r.TARIFF_TYPE||'').toUpperCase();
@@ -1943,6 +1945,8 @@ function buildProgressReport(){
     var isMU   = basis==='MU';
     var isProv = basis==='PROV';
     var isLMV3 = tariff==='LMV3';
+    // STANDING EXCLUSION (29-Nov-2026, permanent): Progress Report excludes LMV3 & LMV7 entirely
+    if(tariff==='LMV3'||tariff==='LMV7'||tariff==='35'||tariff==='38'||tariff==='72'||tariff==='74') return;
     // SM detection
     var serial = String(r.METER_SERIAL_NBR||r.SERIAL_NBR||r.MTR_SRL_NO||'').trim().toUpperCase().replace(/^'/,'');
     var mrSrc2 = '';
@@ -2901,6 +2905,8 @@ function buildCYAgg(dataDate){
     var isSM = serial.startsWith('GE') || mrSrc==='SM';
     var tariff=String(r.CATEGORY||r.TARIFF_TYPE||'').trim();
     if(!tariff||!/^(LMV|HV|EHV)/i.test(tariff)) tariff=stToTariff(r.SUPPLY_TYPE)||'OTHER';
+    // STANDING EXCLUSION (29-Nov-2026, permanent): Progress Report YoY comparison excludes LMV3 & LMV7 entirely
+    if(tariff.toUpperCase()==='LMV3'||tariff.toUpperCase()==='LMV7') return;
     if(!cy[ss]) cy[ss]={sm_rev:0,sm_cnt:0,nsm_rev:0,nsm_cnt:0,total_rev:0,total_cnt:0,currAsst:0,tariff:{},sm_tariff:{},nsm_tariff:{}};
     cy[ss].total_rev+=lpAmt; cy[ss].total_cnt++;
     if(isSM){
@@ -2919,6 +2925,9 @@ function buildCYAgg(dataDate){
   D.forEach(function(r){
     var ca=parseFloat(r.CA||r.CURR_ASSESSMENT||0);
     if(!ca) return;
+    var caTariff=String(r.CATEGORY||r.TARIFF_TYPE||'').trim().toUpperCase();
+    // STANDING EXCLUSION (29-Nov-2026, permanent): Progress Report YoY comparison excludes LMV3 & LMV7 entirely
+    if(caTariff==='LMV3'||caTariff==='LMV7') return;
     var ss=r.SUBSTATION||''; if(!ss) return;
     if(ss.indexOf('132 KV HASARI')>=0) ss='132 KV HASARI'; // merge _26295/_26400 variants, match PY-side & PINNED_SS
     if(!cy[ss]) cy[ss]={sm_rev:0,sm_cnt:0,nsm_rev:0,nsm_cnt:0,total_rev:0,total_cnt:0,currAsst:0,sm_currAsst:0,nsm_currAsst:0,tariff:{},sm_tariff:{},nsm_tariff:{}};
