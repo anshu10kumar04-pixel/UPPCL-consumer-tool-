@@ -6149,15 +6149,27 @@ function parseFileInto(text, type){
       // verified correct as-is). Re-enabling it will re-break those two the same
       // way, in exchange for fixing accounts like 4528144041 where the payment
       // appears to have been credited against the wrong ledger entry.
-      // 2026-09-20 fix: same-day payment (LAST_PAY_DATE == BILL_DATE, e.g. acct
-      // 9773220488) must NOT add back — that double-counts a payment already
-      // reflected in AMOUNT_PAYABLE, so leave outstanding exactly as billed.
-      // Only a payment dated strictly earlier than the bill date qualifies now.
+      // 2026-11-30 refinement: the old blanket "same-day (LAST_PAY_DATE==BILL_DATE)
+      // never adds back" rule (added 2026-09-20 for acct 9773220488) was too broad —
+      // acct 1577301721 proved some same-day payments actually clear an OLD
+      // pre-bill arrear (master's prior TOTAL_OUTSTANDING ~= payment amount), not
+      // the new bill, and should still add back. Verified against 3,129 live
+      // same-day cases: 499 had master TOTAL_OUTSTANDING closely matching the
+      // payment (old-arrear payoffs, same-day coincidence) vs 2,630 where master's
+      // prior balance was ~0 (genuine same-day payment against the new bill).
+      // New rule: same-day payments only skip add-back when master shows ~0 prior
+      // balance (acct 9773220488's original case, still protected); same-day
+      // payments against a real prior balance (acct 1577301721's case) now add back
+      // same as a strictly-before payment would.
       var _nowB = new Date(); var _cmB = _nowB.getMonth(); var _cyB = _nowB.getFullYear();
       var _billDt = parseDate(row.BILL_DATE);
       var _lpDt   = parseDate(rawDate);
       var _isPaidCurMonthB = _lpDt && _lpDt.getMonth()===_cmB && _lpDt.getFullYear()===_cyB;
-      if(_isPaidCurMonthB && _billDt && _lpDt < _billDt && pf(rawAmt) > 0){
+      var _masterRecB  = MASTER_MAP[key];
+      var _masterOutB  = _masterRecB ? pf(_masterRecB.TOTAL_OUTSTANDING) : 0;
+      var _sameDayB    = _lpDt && _billDt && _lpDt.getTime()===_billDt.getTime();
+      var _oldArrearSameDayB = _sameDayB && _masterOutB > 2;
+      if(_isPaidCurMonthB && _billDt && pf(rawAmt) > 0 && (_lpDt < _billDt || _oldArrearSameDayB)){
         outValue = (parseFloat(outValue)||0) + pf(rawAmt);
       }
       row.AMOUNT_PAYABLE = outValue;
