@@ -98,11 +98,10 @@
       "unbilled_date": "30112026"
     }
   },
-  "updated": "2026-11-30T05:54:08.533568Z",
+  "updated": "2026-11-30T06:05:49.872586Z",
   "defaulters_eudd1": [
     "defaulters/def_eudd1a.csv",
-    "defaulters/def_eudd1b.csv",
-    "defaulters/def_eudd1c.csv"
+    "defaulters/def_eudd1b.csv"
   ],
   "defaulters_eudd2": [
     "defaulters/def_eudd2a.csv",
