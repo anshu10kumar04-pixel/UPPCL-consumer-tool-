@@ -26,21 +26,21 @@
     "billed/billed_eudd1a.csv",
     "billed/billed_eudd1b.csv",
     "billed/billed_eudd1c.csv",
-    "billed/billed_eudd1d.csv",
-    "billed/billed_eudd1e.csv",
-    "billed/billed_eudd1f.csv",
-    "billed/billed_eudd1g.csv",
-    "billed/billed_eudd1h.csv",
-    "billed/billed_eudd1i.csv",
-    "billed/billed_eudd1j.csv",
-    "billed/billed_eudd1k.csv",
-    "billed/billed_eudd1l.csv",
-    "billed/billed_eudd1m.csv",
-    "billed/billed_eudd1n.csv",
-    "billed/billed_eudd1o.csv"
+    "billed/billed_eudd1d.csv"
   ],
   "unbilled_eudd1": [
-    "unbilled/unbilled_eudd1a.csv"
+    "unbilled/unbilled_eudd1a.csv",
+    "unbilled/unbilled_eudd1b.csv",
+    "unbilled/unbilled_eudd1c.csv",
+    "unbilled/unbilled_eudd1d.csv",
+    "unbilled/unbilled_eudd1e.csv",
+    "unbilled/unbilled_eudd1f.csv",
+    "unbilled/unbilled_eudd1g.csv",
+    "unbilled/unbilled_eudd1h.csv",
+    "unbilled/unbilled_eudd1i.csv",
+    "unbilled/unbilled_eudd1j.csv",
+    "unbilled/unbilled_eudd1k.csv",
+    "unbilled/unbilled_eudd1l.csv"
   ],
   "eudd2": [
     "master/eudd2a.csv",
@@ -68,40 +68,41 @@
   "billed_eudd2": [
     "billed/billed_eudd2a.csv",
     "billed/billed_eudd2b.csv",
-    "billed/billed_eudd2c.csv",
-    "billed/billed_eudd2d.csv",
-    "billed/billed_eudd2e.csv",
-    "billed/billed_eudd2f.csv",
-    "billed/billed_eudd2g.csv",
-    "billed/billed_eudd2h.csv",
-    "billed/billed_eudd2i.csv",
-    "billed/billed_eudd2j.csv",
-    "billed/billed_eudd2k.csv",
-    "billed/billed_eudd2l.csv",
-    "billed/billed_eudd2m.csv",
-    "billed/billed_eudd2n.csv",
-    "billed/billed_eudd2o.csv",
-    "billed/billed_eudd2p.csv"
+    "billed/billed_eudd2c.csv"
   ],
   "unbilled_eudd2": [
-    "unbilled/unbilled_eudd2a.csv"
+    "unbilled/unbilled_eudd2a.csv",
+    "unbilled/unbilled_eudd2b.csv",
+    "unbilled/unbilled_eudd2c.csv",
+    "unbilled/unbilled_eudd2d.csv",
+    "unbilled/unbilled_eudd2e.csv",
+    "unbilled/unbilled_eudd2f.csv",
+    "unbilled/unbilled_eudd2g.csv",
+    "unbilled/unbilled_eudd2h.csv",
+    "unbilled/unbilled_eudd2i.csv",
+    "unbilled/unbilled_eudd2j.csv",
+    "unbilled/unbilled_eudd2k.csv",
+    "unbilled/unbilled_eudd2l.csv",
+    "unbilled/unbilled_eudd2m.csv",
+    "unbilled/unbilled_eudd2n.csv"
   ],
   "sync_status": {
     "233511": {
-      "master_period": "OCT_2026",
-      "billed_date": "01122026",
-      "unbilled_date": "01122026"
+      "master_period": "NOV_2026",
+      "billed_date": "05122026",
+      "unbilled_date": "05122026"
     },
     "233512": {
-      "master_period": "OCT_2026",
-      "billed_date": "01122026",
-      "unbilled_date": "01122026"
+      "master_period": "NOV_2026",
+      "billed_date": "05122026",
+      "unbilled_date": "05122026"
     }
   },
-  "updated": "2026-12-01T03:12:22.392417Z",
+  "updated": "2026-12-05T05:12:31.259699Z",
   "defaulters_eudd1": [
     "defaulters/def_eudd1a.csv",
-    "defaulters/def_eudd1b.csv"
+    "defaulters/def_eudd1b.csv",
+    "defaulters/def_eudd1c.csv"
   ],
   "defaulters_eudd2": [
     "defaulters/def_eudd2a.csv",
