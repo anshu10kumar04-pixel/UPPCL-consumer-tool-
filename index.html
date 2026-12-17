@@ -390,6 +390,10 @@ select option{background:#fff;color:#1E1B4B;}
     <div class="tab" id="tab-settings" onclick="st('settings')" ontouchstart="st('settings')" style="display:none">⚙️ SETTINGS</div>
   </div>
 
+  <!-- OFFLINE SYNC BADGE — shown only when Calling/Field Visit entries are waiting
+       to reach the server (bad signal at a substation/village); hidden otherwise -->
+  <div id="atr-queue-badge" onclick="flushAtrQueue()" style="display:none;cursor:pointer;background:#FEF3C7;border:1px solid #FDE68A;color:#92400E;font-family:var(--fh);font-size:12px;font-weight:700;text-align:center;padding:6px 10px;margin:0 0 10px;border-radius:8px;"></div>
+
   <!-- UPLOAD SCREEN -->
   <div id="upload-screen">
     <div class="upload-box">
@@ -1012,6 +1016,7 @@ select option{background:#fff;color:#1E1B4B;}
     <div class="btn-group" id="def-btngroup" style="margin-bottom:8px;">
       <div id="def-summary" style="font-family:var(--fh);font-size:13px;font-weight:600;color:var(--muted);flex:1;"></div>
       <button class="btn btn-acc" onclick="expDefaultersX()">⬇ EXPORT XLSX</button>
+      <button class="btn" style="background:#B91C1C;color:#fff;border:none;" onclick="expDefPdf()">⬇ EXPORT PDF</button>
       <button class="btn" style="background:#059669;color:#fff;border:none;" onclick="downloadAtrFromSheet()">⬇ DOWNLOAD ATR XLSX</button>
     </div>
     <div id="def-stats-row" style="display:flex;gap:10px;margin-bottom:8px;flex-wrap:wrap;">
@@ -5765,6 +5770,11 @@ window.addEventListener('DOMContentLoaded',function(){
   // Init pushed accts once
   initPushedAccts();
 
+  // Show/flush any Calling/Field Visit ATR entries queued from a previous
+  // session that couldn't reach the server (bad signal in the field)
+  updateAtrQueueBadge();
+  flushAtrQueue();
+
   // Monthly ATR reset check (non-blocking, wrapped in try-catch)
   try{
     var now = new Date();
@@ -8690,6 +8700,96 @@ function expDefaultersX(){
   XLSX.writeFile(wb,'Defaulters_'+Date.now()+'.xlsx');
 }
 
+// Defaulter tab -> PDF (as-per-applied-filter, standing defaulter PDF look: landscape,
+// thin margins, blue header row, full grid, abbreviated headers, no ₹ symbol, dates
+// short dd-mmm-yy, SUBSTATION/FEEDER stripped of trailing "_<code>", column order
+// OUTSTANDING -> DUE DATE -> LP AMT -> LP DATE per the standing defaulter export rule).
+// Uses the same print-window + window.print() pattern already used elsewhere in this
+// file (smExportPDF etc.) rather than a new PDF library, for consistency.
+// (reuses the existing stripSSCode() helper defined earlier in this file for the
+// standing "_<code>" strip rule, instead of redefining it)
+function defPdfShortDate(d){
+  if(!d) return '';
+  var dt = (d instanceof Date) ? d : new Date(d);
+  if(isNaN(dt.getTime())) return String(d);
+  var dd = String(dt.getDate()).padStart(2,'0');
+  var mon = dt.toLocaleDateString('en-US',{month:'short'});
+  var yy = String(dt.getFullYear()).slice(-2);
+  return dd+'-'+mon+'-'+yy;
+}
+function expDefPdf(){
+  if(!DEF_DATA.length) return alert('No data.');
+  var N = DEF_DATA.length;
+  if(N > 1500 && !confirm(N.toLocaleString()+' defaulters match the current filter \u2014 that\'s a large PDF (many pages), may be slow to generate/print. Narrow the filter for a shorter list, or tap OK to continue anyway.')) return;
+
+  var rows = DEF_DATA.map(function(r,i){
+    return {
+      rank: i+1,
+      acct: r.ACCT_ID,
+      name: r.NAME||'',
+      addr: r.ADDRESS||'',
+      mobile: r.MOBILE||'',
+      ss: stripSSCode(r.SUBSTATION),
+      fdr: stripSSCode(r.FEEDER),
+      meter: METER_DATA[String(r.ACCT_ID)]||r.METER_NO||'',
+      trf: r.TARIFF || stToTariff(r.SUPPLY_TYPE) || '',
+      ld: r.LOAD||0,
+      out: Math.round(r.OUTSTANDING||0),
+      due: defPdfShortDate(r.DUE_DATE),
+      lpamt: Math.round(r.PAY_AMT||0),
+      lpdate: defPdfShortDate(r.PAY_DATE)
+    };
+  });
+  var totalOut = rows.reduce(function(s,r){return s+r.out;},0);
+
+  var titleBits = [];
+  if(_defSelSubs.length===1) titleBits.push(stripSSCode(_defSelSubs[0]));
+  else if(_defSelSubs.length>1) titleBits.push(_defSelSubs.length+' SUBSTATIONS');
+  var dateStr = new Date().toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});
+
+  var heads   = ['#','ACCT ID','NAME','ADDRESS','MOBILE','SS','FEEDER','METER NO','TRF','LD','OUT.AMT','DUE','LP AMT','LP DATE'];
+  var widths  = [24,58,118,158,68,78,70,56,34,30,64,54,56,54]; // pt-ish px, matches standing SS-wise proportions with SS/FEEDER both kept
+
+  pdfPrintHint();
+  var win = window.open('','_blank');
+  win.document.write('<html><head><title>Defaulter List</title><style>');
+  win.document.write('*{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;color-adjust:exact!important;box-sizing:border-box;}');
+  win.document.write('body{font-family:Arial,Helvetica,sans-serif;font-size:7.3pt;margin:0;}');
+  win.document.write('table{border-collapse:collapse;width:100%;table-layout:fixed;}');
+  win.document.write('th,td{border:1px solid #000;padding:2px 4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}');
+  win.document.write('th{background:#1F4E78;color:#fff;font-weight:700;font-size:7.3pt;}');
+  win.document.write('td.num{text-align:right;} td.ctr{text-align:center;}');
+  win.document.write('@page{size:letter landscape;margin:0.3in;}');
+  win.document.write('@media print{thead{display:table-header-group;}tfoot{display:table-footer-group;}}');
+  win.document.write('</style></head><body>');
+  win.document.write('<div style="font-family:Arial;font-size:11px;font-weight:700;color:#1F4E78;padding:4px 2px;">DEFAULTER LIST'+(titleBits.length?' \u2014 '+esc(titleBits.join(', ')):'')+' &nbsp; (as of '+dateStr+')</div>');
+  win.document.write('<table><thead><tr>'+heads.map(function(h,i){return '<th style="width:'+widths[i]+'px;">'+h+'</th>';}).join('')+'</tr></thead><tbody>');
+  rows.forEach(function(r){
+    win.document.write('<tr>'+
+      '<td class="ctr">'+r.rank+'</td>'+
+      '<td>'+esc(r.acct)+'</td>'+
+      '<td>'+esc(r.name)+'</td>'+
+      '<td>'+esc(r.addr)+'</td>'+
+      '<td>'+esc(r.mobile)+'</td>'+
+      '<td>'+esc(r.ss)+'</td>'+
+      '<td>'+esc(r.fdr)+'</td>'+
+      '<td>'+esc(r.meter)+'</td>'+
+      '<td class="ctr">'+esc(r.trf)+'</td>'+
+      '<td class="num">'+r.ld+'</td>'+
+      '<td class="num">'+r.out.toLocaleString('en-IN')+'</td>'+
+      '<td class="ctr">'+r.due+'</td>'+
+      '<td class="num">'+r.lpamt.toLocaleString('en-IN')+'</td>'+
+      '<td class="ctr">'+r.lpdate+'</td>'+
+    '</tr>');
+  });
+  win.document.write('</tbody>');
+  win.document.write('<tfoot><tr><td colspan="10" style="text-align:right;font-weight:700;border:none;">TOTAL ('+rows.length.toLocaleString()+' defaulters):</td><td class="num" style="font-weight:700;">'+totalOut.toLocaleString('en-IN')+'</td><td colspan="3" style="border:none;"></td></tr></tfoot>');
+  win.document.write('</table>');
+  win.document.write('<script>window.onload=function(){window.print();}<\/script>');
+  win.document.write('</body></html>');
+  win.document.close();
+}
+
 // ─── POLE DC (DFP) ────────────────────────────────────────────────────────────
 let DFP_ALL=[], DFP_FD=[], _dfpLoaded=false, dfpPage=1, _dfpSortCol=null, _dfpSortAsc=true;
 
@@ -10013,6 +10113,71 @@ function expFieldVisitX(){
   XLSX.writeFile(wb, 'Field_Visit_'+Date.now()+'.xlsx');
 }
 
+// ---- OFFLINE-RESILIENT ATR SUBMIT QUEUE (added) ----
+// Field staff often log Calling/Field Visit ATR from substations/villages with weak
+// signal. The old behaviour on a failed save was just an alert("FAILED — tap SAVE
+// again") and reopening the form — if the person didn't notice, or had already moved
+// on / closed the tab, the entry (and for Field Visit, the already-taken compulsory
+// photo's ATR) was silently lost. Fix: a failed save is queued in localStorage
+// instead, and auto-retried in the background (on 'online', on load, and every 20s)
+// until the server actually confirms it — so nothing entered in the field is lost to
+// a bad connection. Scoped to the ATR payload only (small JSON, no photo binary) to
+// stay well clear of localStorage size limits; photo upload keeps its existing
+// per-account retry icon.
+var ATR_QUEUE_KEY = 'atr_pending_queue';
+function loadAtrQueue(){
+  try{ return JSON.parse(localStorage.getItem(ATR_QUEUE_KEY)||'[]'); }catch(e){ return []; }
+}
+function saveAtrQueue(q){
+  try{ localStorage.setItem(ATR_QUEUE_KEY, JSON.stringify(q)); }catch(e){}
+  updateAtrQueueBadge();
+}
+function addToAtrQueue(url, payload, type, acctId){
+  var q = loadAtrQueue();
+  q.push({ id: Date.now()+'_'+Math.random().toString(36).slice(2), url:url, payload:payload, type:type, acctId:String(acctId), ts: Date.now() });
+  saveAtrQueue(q);
+}
+function updateAtrQueueBadge(){
+  var n = loadAtrQueue().length;
+  var b = gel('atr-queue-badge'); if(!b) return;
+  if(n>0){ b.style.display=''; b.textContent = '\u23F3 '+n+' CALLING/FIELD VISIT ENTR'+(n===1?'Y':'IES')+' WAITING TO SYNC \u2014 TAP TO RETRY NOW'; }
+  else { b.style.display='none'; }
+}
+var _atrQueueFlushing = false;
+function flushAtrQueue(){
+  if(_atrQueueFlushing) return;
+  var remaining = loadAtrQueue();
+  if(!remaining.length) return;
+  _atrQueueFlushing = true;
+  (function next(){
+    if(!remaining.length){ _atrQueueFlushing = false; return; }
+    var item = remaining.shift();
+    fetch(item.url, { method:'POST', mode:'cors', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify(item.payload) })
+      .then(function(resp){ return resp.json(); })
+      .then(function(data){
+        if(!data || data.status !== 'ok') throw new Error('server rejected');
+        var cur = loadAtrQueue().filter(function(x){ return x.id !== item.id; });
+        saveAtrQueue(cur);
+        next();
+      })
+      .catch(function(){ next(); }); // leave this one queued; rest of the batch still gets a try; full queue retried again next cycle
+  })();
+}
+window.addEventListener('online', flushAtrQueue);
+setInterval(function(){ if(navigator.onLine!==false) flushAtrQueue(); }, 20000);
+function postAtrWithQueue(url, payload, type, acctId, successLabel){
+  fetch(url, { method:'POST', mode:'cors', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify(payload) })
+    .then(function(resp){ return resp.json(); })
+    .then(function(data){
+      if(!data || data.status !== 'ok') throw new Error(data && data.message ? data.message : 'server rejected the save');
+      alert('\u2705 '+successLabel+' saved for '+acctId+'.');
+    })
+    .catch(function(e){
+      addToAtrQueue(url, payload, type, acctId);
+      alert('\u23F3 '+successLabel+' for '+acctId+' could not reach the server right now (signal issue) \u2014 saved on this phone and will sync automatically once back online. Nothing is lost.');
+    });
+}
+
 // ---- CALLING ATR / FIELD VISIT ATR (writes to "UPPCL ATR Data" sheet: CALLING_ATR / SITE_VISIT_ATR tabs) ----
 var SITEVISIT_LATEST = {}, CALLING_LATEST = {}, _atrLogsLoaded = false;
 var LOG_ATR_OPTIONS = ['PENDING','PAID','PARTIAL','PROMISE','LOCK','DISPUTE','TD','OTHER'];
@@ -10138,16 +10303,7 @@ function doSubmitSiteVisitLog(acctId, r, status, remarks, url, photoVal){
   SITEVISIT_LATEST[String(acctId)] = { FIELD_VISIT_ATR: status, REMARKS: remarks };
   closeLogModal();
   if(gel('fvv-tbody')) runFieldVisitFilter();
-  fetch(url, { method:'POST', mode:'cors', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify(addKey(payload)) })
-    .then(function(resp){ return resp.json(); })
-    .then(function(data){
-      if(!data || data.status !== 'ok') throw new Error(data && data.message ? data.message : 'server rejected the save');
-      alert('\u2705 Field Visit ATR saved for '+acctId+'.');
-    })
-    .catch(function(e){
-      alert('\u274C Field Visit ATR save for '+acctId+' FAILED (reason: '+e.message+'). Reopening the form \u2014 please tap SAVE again.');
-      openSiteVisitLogModal(acctId);
-    });
+  postAtrWithQueue(url, addKey(payload), 'sitevisit_atr', acctId, 'Field Visit ATR');
 }
 
 function openCallingLogModal(acctId){
@@ -10196,16 +10352,7 @@ function submitCallingLog(acctId){
   CALLING_LATEST[String(acctId)] = { CALL_OUTCOME: outcome, REMARKS: remarks };
   closeLogModal();
   if(gel('call-tbody')) runCallFilter();
-  fetch(url, { method:'POST', mode:'cors', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify(addKey(payload)) })
-    .then(function(resp){ return resp.json(); })
-    .then(function(data){
-      if(!data || data.status !== 'ok') throw new Error(data && data.message ? data.message : 'server rejected the save');
-      alert('\u2705 Calling ATR saved for '+acctId+'.');
-    })
-    .catch(function(e){
-      alert('\u274C Calling ATR save for '+acctId+' FAILED (reason: '+e.message+'). Reopening the form \u2014 please tap SAVE again.');
-      openCallingLogModal(acctId);
-    });
+  postAtrWithQueue(url, addKey(payload), 'calling_atr', acctId, 'Calling ATR');
 }
 
 
