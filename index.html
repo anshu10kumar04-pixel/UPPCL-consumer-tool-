@@ -20,6 +20,13 @@
      (including the ~1.6MB app script below) in parallel with downloading this,
      instead of pausing HTML parsing to fetch+run it first. -->
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<!-- jsPDF + autoTable power the Defaulter tab's EXPORT PDF button (expDefPdf()) —
+     generates the actual PDF bytes client-side rather than going through the
+     browser's print dialog, so the output looks identical on desktop and on a
+     phone (Android's print-to-PDF sheet doesn't reliably honor landscape/@page
+     CSS, which is what made the print-based attempt come out wrong on mobile). -->
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <!-- Leaflet + Leaflet.markercluster power the inline MAP tab (initMapView() calls
      L.map(...)/L.markerClusterGroup(...) directly on this page — a prior PERF pass
      removed these on the mistaken assumption nothing here used the Leaflet API,
@@ -8700,14 +8707,22 @@ function expDefaultersX(){
   XLSX.writeFile(wb,'Defaulters_'+Date.now()+'.xlsx');
 }
 
-// Defaulter tab -> PDF (as-per-applied-filter, standing defaulter PDF look: landscape,
-// thin margins, blue header row, full grid, abbreviated headers, no ₹ symbol, dates
-// short dd-mmm-yy, SUBSTATION/FEEDER stripped of trailing "_<code>", column order
-// OUTSTANDING -> DUE DATE -> LP AMT -> LP DATE per the standing defaulter export rule).
-// Uses the same print-window + window.print() pattern already used elsewhere in this
-// file (smExportPDF etc.) rather than a new PDF library, for consistency.
-// (reuses the existing stripSSCode() helper defined earlier in this file for the
-// standing "_<code>" strip rule, instead of redefining it)
+// Defaulter tab -> PDF (as-per-applied-filter, matching the established standing
+// defaulter-PDF look exactly: landscape Letter, margins L11.4/R48.7pt, blue header
+// row repeating every page, 7.33pt body font, full black grid, abbreviated headers,
+// no ₹ symbol, dates short dd-mmm-yy, column order OUTSTANDING -> DUE DATE -> LP AMT
+// -> LP DATE, footer "SS | criteria | Count | Total Out | Page X of Y" on every page).
+// Generated with jsPDF + jsPDF-AutoTable (loaded via <script defer> in <head>) so the
+// output is pixel-identical on desktop and phone — the earlier browser-print version
+// depended on the OS print dialog's own landscape/orientation handling, which Android's
+// "Save as PDF" sheet doesn't reliably honor, and came out squashed/truncated there.
+// FEEDER is not shown as its own column: consumers are grouped into a full-width
+// section row per feeder instead (feeder name stripped of its trailing "_<code>" via
+// the existing stripSSCode() helper), and within each feeder group sorted by location
+// (nearest-neighbor route order over GEO_MAP lat/lon, same haversine() helper already
+// used by the "Proximity" sort) so the order is a sensible visiting route. The width
+// FEEDER used to take goes entirely to ADDRESS (per request) rather than being spread
+// across every column.
 function defPdfShortDate(d){
   if(!d) return '';
   var dt = (d instanceof Date) ? d : new Date(d);
@@ -8717,77 +8732,140 @@ function defPdfShortDate(d){
   var yy = String(dt.getFullYear()).slice(-2);
   return dd+'-'+mon+'-'+yy;
 }
+// Greedy nearest-neighbor chain over records that have valid lat/lon (same validity
+// check expDefaultersX already uses: lat 20-30, lon 70-85, swapped if reversed).
+// Records with no usable geo point are left in their original order at the end of
+// the group (nothing to sort them by).
+function nnRouteSortDef(records){
+  var withGeo = [], noGeo = [];
+  records.forEach(function(r){
+    var lat=parseFloat(r.LAT), lon=parseFloat(r.LON);
+    if(lat>50){ var t=lat; lat=lon; lon=t; }
+    if(lat>20 && lat<30 && lon>70 && lon<85){ r._pdfLat=lat; r._pdfLon=lon; withGeo.push(r); }
+    else noGeo.push(r);
+  });
+  if(!withGeo.length) return noGeo;
+  var remaining = withGeo.slice();
+  var route = [remaining.shift()];
+  while(remaining.length){
+    var last = route[route.length-1];
+    var bestIdx = 0, bestDist = Infinity;
+    for(var i=0;i<remaining.length;i++){
+      var d = haversine(last._pdfLat,last._pdfLon,remaining[i]._pdfLat,remaining[i]._pdfLon);
+      if(d<bestDist){ bestDist=d; bestIdx=i; }
+    }
+    route.push(remaining.splice(bestIdx,1)[0]);
+  }
+  return route.concat(noGeo);
+}
+function defPdfCriteriaLabel(){
+  var bits = [];
+  var meter = getSelectedRangeX('def-sm-dd');
+  if(meter.length===1) bits.push(meter[0]==='sm'?'SM':'Non-SM');
+  if(_defSelSupplies.length) bits.push(_defSelSupplies.join('/'));
+  var load = getSelectedRangeX('def-load-dd');
+  if(load.length) bits.push(load.map(function(r){return r+'kW';}).join(','));
+  var basis = getSelectedRangeX('def-basis-dd');
+  if(basis.length) bits.push(basis.join('/'));
+  var outR = getSelectedRangeX('def-outstanding-dd');
+  if(outR.length===1){
+    var parts = outR[0].split('-');
+    bits.push('Out>'+Number(parts[0]).toLocaleString('en-IN'));
+  } else if(outR.length>1) bits.push('Out:'+outR.length+' ranges');
+  var lpm = gel('def-lp-month') ? gel('def-lp-month').value : '';
+  if(lpm==='cur') bits.push('Paid This Month');
+  else if(lpm==='prev') bits.push('Paid Prev Month');
+  else if(lpm==='prev2') bits.push('Older/Never Paid');
+  return bits.length ? bits.join(', ') : 'All Defaulters';
+}
 function expDefPdf(){
   if(!DEF_DATA.length) return alert('No data.');
   var N = DEF_DATA.length;
-  if(N > 1500 && !confirm(N.toLocaleString()+' defaulters match the current filter \u2014 that\'s a large PDF (many pages), may be slow to generate/print. Narrow the filter for a shorter list, or tap OK to continue anyway.')) return;
+  if(N > 3000 && !confirm(N.toLocaleString()+' defaulters match the current filter \u2014 that\'s a large PDF (many pages) and may take a while to build. Narrow the filter for a shorter list, or tap OK to continue anyway.')) return;
+  if(!window.jspdf || !window.jspdf.jsPDF){ alert('PDF library still loading \u2014 please try again in a moment.'); return; }
 
-  var rows = DEF_DATA.map(function(r,i){
-    return {
-      rank: i+1,
-      acct: r.ACCT_ID,
-      name: r.NAME||'',
-      addr: r.ADDRESS||'',
-      mobile: r.MOBILE||'',
-      ss: stripSSCode(r.SUBSTATION),
-      fdr: stripSSCode(r.FEEDER),
-      meter: METER_DATA[String(r.ACCT_ID)]||r.METER_NO||'',
-      trf: r.TARIFF || stToTariff(r.SUPPLY_TYPE) || '',
-      ld: r.LOAD||0,
-      out: Math.round(r.OUTSTANDING||0),
-      due: defPdfShortDate(r.DUE_DATE),
-      lpamt: Math.round(r.PAY_AMT||0),
-      lpdate: defPdfShortDate(r.PAY_DATE)
-    };
+  // Group by stripped feeder name, sort groups alphabetically, NN-route-sort within each
+  var groups = {};
+  DEF_DATA.forEach(function(r){
+    var fk = stripSSCode(r.FEEDER) || '(NO FEEDER)';
+    (groups[fk] = groups[fk] || []).push(r);
   });
-  var totalOut = rows.reduce(function(s,r){return s+r.out;},0);
+  var feederNames = Object.keys(groups).sort();
+  var totalOut = DEF_DATA.reduce(function(s,r){return s+Math.round(r.OUTSTANDING||0);},0);
 
-  var titleBits = [];
-  if(_defSelSubs.length===1) titleBits.push(stripSSCode(_defSelSubs[0]));
-  else if(_defSelSubs.length>1) titleBits.push(_defSelSubs.length+' SUBSTATIONS');
-  var dateStr = new Date().toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});
+  var ssLabel = _defSelSubs.length===1 ? stripSSCode(_defSelSubs[0])
+              : _defSelSubs.length>1  ? (_defSelSubs.length+' SUBSTATIONS')
+              : 'ALL SUBSTATIONS';
+  var criteria = defPdfCriteriaLabel();
+  var footerLeft = ssLabel+' | '+criteria+' | Count:'+N.toLocaleString()+' | Total Out:'+totalOut.toLocaleString('en-IN');
 
-  var heads   = ['#','ACCT ID','NAME','ADDRESS','MOBILE','SS','FEEDER','METER NO','TRF','LD','OUT.AMT','DUE','LP AMT','LP DATE'];
-  var widths  = [24,58,118,158,68,78,70,56,34,30,64,54,56,54]; // pt-ish px, matches standing SS-wise proportions with SS/FEEDER both kept
+  var heads  = ['#','ACCT ID','NAME','MOBILE','ADDRESS','METER NO','TRF','LD','OUT.AMT','DUE','LP AMT','LP DATE'];
+  var widths = [20.72,51.80,83.35,51.80,228.49,58.70,28.97,24.56,48.35,43.35,48.35,43.45]; // pt, sums to the 731.9pt usable landscape width (FEEDER's old share folded entirely into ADDRESS)
+  var columnStyles = {
+    0:{cellWidth:widths[0], halign:'center'},
+    1:{cellWidth:widths[1]},
+    2:{cellWidth:widths[2]},
+    3:{cellWidth:widths[3]},
+    4:{cellWidth:widths[4]},
+    5:{cellWidth:widths[5]},
+    6:{cellWidth:widths[6], halign:'center'},
+    7:{cellWidth:widths[7], halign:'right'},
+    8:{cellWidth:widths[8], halign:'right'},
+    9:{cellWidth:widths[9], halign:'center'},
+    10:{cellWidth:widths[10], halign:'right'},
+    11:{cellWidth:widths[11], halign:'center'}
+  };
 
-  pdfPrintHint();
-  var win = window.open('','_blank');
-  win.document.write('<html><head><title>Defaulter List</title><style>');
-  win.document.write('*{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;color-adjust:exact!important;box-sizing:border-box;}');
-  win.document.write('body{font-family:Arial,Helvetica,sans-serif;font-size:7.3pt;margin:0;}');
-  win.document.write('table{border-collapse:collapse;width:100%;table-layout:fixed;}');
-  win.document.write('th,td{border:1px solid #000;padding:2px 4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}');
-  win.document.write('th{background:#1F4E78;color:#fff;font-weight:700;font-size:7.3pt;}');
-  win.document.write('td.num{text-align:right;} td.ctr{text-align:center;}');
-  win.document.write('@page{size:letter landscape;margin:0.3in;}');
-  win.document.write('@media print{thead{display:table-header-group;}tfoot{display:table-footer-group;}}');
-  win.document.write('</style></head><body>');
-  win.document.write('<div style="font-family:Arial;font-size:11px;font-weight:700;color:#1F4E78;padding:4px 2px;">DEFAULTER LIST'+(titleBits.length?' \u2014 '+esc(titleBits.join(', ')):'')+' &nbsp; (as of '+dateStr+')</div>');
-  win.document.write('<table><thead><tr>'+heads.map(function(h,i){return '<th style="width:'+widths[i]+'px;">'+h+'</th>';}).join('')+'</tr></thead><tbody>');
-  rows.forEach(function(r){
-    win.document.write('<tr>'+
-      '<td class="ctr">'+r.rank+'</td>'+
-      '<td>'+esc(r.acct)+'</td>'+
-      '<td>'+esc(r.name)+'</td>'+
-      '<td>'+esc(r.addr)+'</td>'+
-      '<td>'+esc(r.mobile)+'</td>'+
-      '<td>'+esc(r.ss)+'</td>'+
-      '<td>'+esc(r.fdr)+'</td>'+
-      '<td>'+esc(r.meter)+'</td>'+
-      '<td class="ctr">'+esc(r.trf)+'</td>'+
-      '<td class="num">'+r.ld+'</td>'+
-      '<td class="num">'+r.out.toLocaleString('en-IN')+'</td>'+
-      '<td class="ctr">'+r.due+'</td>'+
-      '<td class="num">'+r.lpamt.toLocaleString('en-IN')+'</td>'+
-      '<td class="ctr">'+r.lpdate+'</td>'+
-    '</tr>');
+  var { jsPDF } = window.jspdf;
+  var doc = new jsPDF({ orientation:'landscape', unit:'pt', format:'letter' });
+  // One autoTable() call per feeder group, with doc.addPage() forced before every
+  // group after the first — tested empirically: jsPDF-AutoTable v3's documented
+  // per-cell/per-row "pageBreak" hook does NOT actually force a break (verified:
+  // setting data.cell.pageBreak='always' in didParseCell had no effect), so a
+  // fresh page per autoTable() call is the only reliable way to guarantee each
+  // feeder's consumers start on their own page, however few rows came before.
+  var rank = 0;
+  feederNames.forEach(function(fname, gIdx){
+    var ordered = nnRouteSortDef(groups[fname]);
+    var groupBody = [[{ content: fname+'  (' + ordered.length + ')', colSpan: 12,
+      styles: { fillColor:[224,231,239], textColor:[31,78,120], fontStyle:'bold', halign:'left', fontSize:7.6 } }]];
+    ordered.forEach(function(r){
+      rank++;
+      groupBody.push([
+        rank,
+        String(r.ACCT_ID),
+        r.NAME||'',
+        r.MOBILE||'',
+        r.ADDRESS||'',
+        METER_DATA[String(r.ACCT_ID)]||r.METER_NO||'',
+        r.TARIFF || stToTariff(r.SUPPLY_TYPE) || '',
+        r.LOAD||0,
+        Math.round(r.OUTSTANDING||0).toLocaleString('en-IN'),
+        defPdfShortDate(r.DUE_DATE),
+        Math.round(r.PAY_AMT||0).toLocaleString('en-IN'),
+        defPdfShortDate(r.PAY_DATE)
+      ]);
+    });
+    if(gIdx>0) doc.addPage();
+    doc.autoTable({
+      head: [heads],
+      body: groupBody,
+      startY: 18,
+      margin: { left:11.4, right:48.7, top:18, bottom:26 },
+      styles: { font:'helvetica', fontSize:7.33, cellPadding:2, lineColor:[0,0,0], lineWidth:0.5, overflow:'ellipsize', valign:'middle' },
+      headStyles: { fillColor:[31,78,120], textColor:[255,255,255], fontStyle:'bold', fontSize:7.33 },
+      columnStyles: columnStyles
+    });
   });
-  win.document.write('</tbody>');
-  win.document.write('<tfoot><tr><td colspan="10" style="text-align:right;font-weight:700;border:none;">TOTAL ('+rows.length.toLocaleString()+' defaulters):</td><td class="num" style="font-weight:700;">'+totalOut.toLocaleString('en-IN')+'</td><td colspan="3" style="border:none;"></td></tr></tfoot>');
-  win.document.write('</table>');
-  win.document.write('<script>window.onload=function(){window.print();}<\/script>');
-  win.document.write('</body></html>');
-  win.document.close();
+
+  var pageCount = doc.internal.getNumberOfPages();
+  for(var p=1; p<=pageCount; p++){
+    doc.setPage(p);
+    doc.setFont('helvetica','normal'); doc.setFontSize(7.5); doc.setTextColor(90,90,90);
+    doc.text(footerLeft+' | Page '+p+' of '+pageCount, 11.4, 601.5);
+  }
+
+  doc.save('Defaulter_List_'+Date.now()+'.pdf');
 }
 
 // ─── POLE DC (DFP) ────────────────────────────────────────────────────────────
