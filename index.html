@@ -1143,6 +1143,76 @@ select option{background:#fff;color:#1E1B4B;}
 // ─── CONFIG ──────────────────────────────────────────────────────────────────
 const GH_OWNER='anshu10kumar04-pixel', GH_REPO='UPPCL-consumer-tool-', GH_BRANCH='main';
 const RAW_BASE='https://raw.githubusercontent.com/anshu10kumar04-pixel/UPPCL-consumer-tool-/main/';
+
+// ============================================================
+// PARALLEL-UNIVERSE SECURITY LAYER — index_secure.html ONLY.
+// This block does not exist in the live index.html. It transparently
+// routes every RAW_BASE read, and every ghPutFile() write, through a
+// private Apps Script proxy (PRIVATE_PROXY_URL below) instead of the
+// public repo / a browser-held GitHub token. CLIENT_SHARED_KEY is
+// declared further down this same file (var, hoisted) and is reused
+// as-is — no new key introduced.
+//
+// SETUP: after deploying the new standalone "PrivateDataProxy" Apps
+// Script project (Deploy -> New deployment -> Web app), paste its
+// /exec URL below.
+// ============================================================
+const PRIVATE_PROXY_URL = 'https://script.google.com/macros/s/AKfycbzImCMT5fMT79ZF3-APRC0Zn4TFROxHgZrZnNb4dyBcKKyYhHG6VNyPUA4bD1Iu3eSmFw/exec';
+
+function _proxyPath(rawUrl){
+  // Strip the RAW_BASE prefix and any ?cache-bust query string -> bare repo path.
+  var p = rawUrl.indexOf(RAW_BASE)===0 ? rawUrl.slice(RAW_BASE.length) : rawUrl;
+  var qIdx = p.indexOf('?');
+  return qIdx>-1 ? p.slice(0,qIdx) : p;
+}
+
+function _b64ToBytes(b64){
+  var bin = atob(b64);
+  var bytes = new Uint8Array(bin.length);
+  for(var i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
+  return bytes;
+}
+
+function _proxyFetchRaw(rawUrl){
+  var path = _proxyPath(rawUrl);
+  var url = PRIVATE_PROXY_URL + '?action=get_file&key=' + encodeURIComponent(CLIENT_SHARED_KEY) + '&path=' + encodeURIComponent(path);
+  return _nativeFetch(url).then(function(r){ return r.json(); }).then(function(j){
+    if(!j.ok){
+      // not_found (file doesn't exist in the private repo) or any proxy error -> behave
+      // like the old raw-GitHub 404 so existing .then(r=>r.ok? ... : fallback) code works.
+      return new Response(new Blob([]), {status: j.error==='not_found' ? 404 : 502});
+    }
+    var bytes = _b64ToBytes(j.content);
+    return new Response(new Blob([bytes]), {status:200});
+  }).catch(function(e){
+    console.warn('proxy fetch failed for', path, e);
+    return new Response(new Blob([]), {status:502});
+  });
+}
+
+var _nativeFetch = window.fetch.bind(window);
+window.fetch = function(url, opts){
+  if(typeof url === 'string' && url.indexOf(RAW_BASE) === 0){
+    return _proxyFetchRaw(url);
+  }
+  return _nativeFetch(url, opts);
+};
+
+function _proxyPutFile(path, content, msg){
+  var b64 = btoa(unescape(encodeURIComponent(content)));
+  return _nativeFetch(PRIVATE_PROXY_URL, {
+    method:'POST',
+    body: JSON.stringify({ key: CLIENT_SHARED_KEY, action:'put_file', path: path, content_base64: b64, message: msg })
+  }).then(function(r){ return r.json(); }).then(function(j){
+    if(!j.ok) throw new Error(path+': '+(j.error||'proxy_put_failed'));
+    return j;
+  });
+}
+// ============================================================
+// END PARALLEL-UNIVERSE SECURITY LAYER
+// ============================================================
+
+
 // Substations always shown as their own row in YoY reports, regardless of revenue rank
 // (132 KV HASARI's revenue is dominated by a few large industrial payments, so a pure
 // top-16-by-revenue cutoff made it inconsistently appear standalone vs folded into OTHER SS)
