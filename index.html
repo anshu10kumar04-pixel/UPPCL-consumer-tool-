@@ -9412,6 +9412,28 @@ function findDefRec(acctId){
   buildDefByAcctMap();
   return _defByAcct[String(acctId)];
 }
+// Fallback lookup straight into D (the live billed/unbilled dataset the Search tab's
+// Consumer Card is already rendered from) for consumers that aren't in DEF_ALL — e.g.
+// a pinned/synthetic SS row like "132 KV HASARI", or any consumer not yet included in
+// the periodic defaulters_eudd1/eudd2 CSV export. Without this, waConsumer() below
+// would wrongly report "unknown category" even though the Search tab is displaying a
+// perfectly valid BILLED/UNBILLED record with a real outstanding amount.
+var _dByAcctKey = null, _dBestByAcct = {};
+function buildDByAcctMap(){
+  var key = D.length;
+  if(_dByAcctKey===key) return;
+  var pri={billed:3,unbilled:2,master:1};
+  _dBestByAcct = {};
+  D.forEach(function(row){
+    var a=String(row.ACCT_ID), rp=pri[row.SOURCE]||0;
+    if(!_dBestByAcct[a] || (pri[_dBestByAcct[a].SOURCE]||0) < rp) _dBestByAcct[a]=row;
+  });
+  _dByAcctKey = key;
+}
+function findBestDRec(acctId){
+  buildDByAcctMap();
+  return _dBestByAcct[String(acctId)];
+}
 function waCategoryLabel(supplyType){
   var s = String(supplyType||'').trim().toUpperCase();
   if(s==='LMV1') return 'घरेलू';
@@ -9420,14 +9442,21 @@ function waCategoryLabel(supplyType){
   return '';
 }
 function waConsumer(acctId, mobile){
-  var r = findDefRec(acctId) || {};
-  var src = String(r.SOURCE||r.DATA_SOURCE||'').trim().toLowerCase();
+  var r = findDefRec(acctId);
+  var src = r ? String(r.SOURCE||r.DATA_SOURCE||'').trim().toLowerCase() : '';
+  if(!r || !src){
+    // Not in DEF_ALL (or found but with no usable SOURCE) — fall back to the live
+    // D record instead of failing outright.
+    var dRec = findBestDRec(acctId);
+    if(dRec){ r = dRec; src = String(dRec.SOURCE||'').trim().toLowerCase(); }
+  }
+  r = r || {};
   var out = Math.round(r.OUTSTANDING||0);
   var mob = String(mobile||'').replace(/\D/g,'');
   if(mob.length===10) mob = '91'+mob;
   var acct = r.ACCT_ID||acctId;
   var outFmt = out.toLocaleString('en-IN');
-  var cat = waCategoryLabel(r.SUPPLY_TYPE);
+  var cat = waCategoryLabel(r.SUPPLY_TYPE||r.CATEGORY||r.TARIFF_TYPE);
   var catTag = cat ? ' (श्रेणी: '+cat+')' : '';
   var greet = 'प्रिय उपभोक्ता '+(r.NAME||'')+' जी,\n\n';
   var msg;
