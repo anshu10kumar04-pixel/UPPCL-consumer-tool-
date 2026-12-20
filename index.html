@@ -1342,6 +1342,11 @@ function doSync(types, force, btn, logEl){
 // ─── GLOBALS ─────────────────────────────────────────────────────────────────
 let D = [], PAY_DATA = {}, FD = [], METER_DATA = {}, BILLED_LOC = {};
 var D_PRI = {}, MASTER_MAP = {}, GEO_MAP = {}, LOCATION_MAP = {}, MOBILE_OVERLAY = {}; // acct_id -> meter_no / extra mobile numbers
+
+// Non-revenue ledger entries (not real consumers) permanently excluded from all
+// counts/revenue everywhere in the tool (MLPH substation, 20-Dec-2026):
+// 8877414950 = "PROCESSING FEE", 0900300241 = "GOODS AND SERVICES TAX ( G S T )"
+var EXCLUDED_NONREVENUE_ACCTS = new Set(['8877414950','0900300241']);
 let MASTER_CUTOFF = null; // Date object for last day of master month
 let DC = [], DC_FD = [], ATR_DATA = {}, ATR_SCRIPT_URL = '';
 let DEF_DATA = [];
@@ -6144,7 +6149,8 @@ function parseFileInto(text, type){
 
     var acct = v[iAcct] || ''; if(!acct)continue;
     var key = ac(acct);
-    
+    if(EXCLUDED_NONREVENUE_ACCTS.has(key))continue;
+
     var rawAmt = '', rawDate = '', outValue = '';
 
     if(type==='master'){
