@@ -36,11 +36,11 @@
     "billed/billed_eudd1k.csv",
     "billed/billed_eudd1l.csv",
     "billed/billed_eudd1m.csv",
-    "billed/billed_eudd1n.csv"
+    "billed/billed_eudd1n.csv",
+    "billed/billed_eudd1o.csv"
   ],
   "unbilled_eudd1": [
-    "unbilled/unbilled_eudd1a.csv",
-    "unbilled/unbilled_eudd1b.csv"
+    "unbilled/unbilled_eudd1a.csv"
   ],
   "eudd2": [
     "master/eudd2a.csv",
@@ -83,22 +83,21 @@
     "billed/billed_eudd2o.csv"
   ],
   "unbilled_eudd2": [
-    "unbilled/unbilled_eudd2a.csv",
-    "unbilled/unbilled_eudd2b.csv"
+    "unbilled/unbilled_eudd2a.csv"
   ],
   "sync_status": {
     "233511": {
       "master_period": "NOV_2026",
-      "billed_date": "17122026",
-      "unbilled_date": "17122026"
+      "billed_date": "21122026",
+      "unbilled_date": "21122026"
     },
     "233512": {
       "master_period": "NOV_2026",
-      "billed_date": "17122026",
-      "unbilled_date": "17122026"
+      "billed_date": "21122026",
+      "unbilled_date": "21122026"
     }
   },
-  "updated": "2026-12-17T03:28:36.873337Z",
+  "updated": "2026-12-21T04:34:57.882755Z",
   "defaulters_eudd1": [
     "defaulters/def_eudd1a.csv",
     "defaulters/def_eudd1b.csv",
