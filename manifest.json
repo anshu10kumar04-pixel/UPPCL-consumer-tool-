@@ -89,16 +89,16 @@
   "sync_status": {
     "233511": {
       "master_period": "NOV_2026",
-      "billed_date": "24122026",
-      "unbilled_date": "24122026"
+      "billed_date": "25122026",
+      "unbilled_date": "25122026"
     },
     "233512": {
       "master_period": "NOV_2026",
-      "billed_date": "24122026",
-      "unbilled_date": "24122026"
+      "billed_date": "25122026",
+      "unbilled_date": "25122026"
     }
   },
-  "updated": "2026-12-24T03:27:05.996941Z",
+  "updated": "2026-12-25T03:39:34.554423Z",
   "defaulters_eudd1": [
     "defaulters/def_eudd1a.csv",
     "defaulters/def_eudd1b.csv",
