@@ -9345,6 +9345,8 @@ function otsShowFieldDetail(idx){
   document.body.appendChild(wrap.firstChild);
 }
 
+var _waTab=null;
+function openWA(url){if(!url)return;if(_waTab&&!_waTab.closed){try{_waTab.location.href=url;_waTab.focus();return;}catch(e){}}_waTab=window.open(url,'wa_send_tab');}
 function otsSendWhatsAppText(idx){
   var list = gel('ots-f-list'); if(!list || !list.dataset.rows) return;
   var rows = JSON.parse(list.dataset.rows);
@@ -9354,7 +9356,7 @@ function otsSendWhatsAppText(idx){
   var stage = otsCurrentStage();
   if(stage.closed){ alert('योजना 31 मार्च 2027 को समाप्त हो चुकी है'); return; }
   var text = otsBuildWhatsAppText(c, stage);
-  window.open('https://wa.me/'+phone+'?text='+encodeURIComponent(text), '_blank');
+  openWA('https://wa.me/'+phone+'?text='+encodeURIComponent(text));
 }
 
 // ─── POLE DC (DFP) ────────────────────────────────────────────────────────────
@@ -9960,7 +9962,7 @@ function waConsumer(acctId, mobile){
     alert('WhatsApp reminder sirf BILLED ya UNBILLED (outstanding wale) consumers ko bheja ja sakta hai.\nYeh consumer "'+(src||'unknown')+'" category mein hai.');
     return;
   }
-  window.open('https://wa.me/'+mob+'?text='+encodeURIComponent(msg), '_blank');
+  openWA('https://wa.me/'+mob+'?text='+encodeURIComponent(msg));
 }
 function rowActionButtons(acctId, mobile, mode){
   var telNum = String(mobile||'').replace(/\D/g,'');
