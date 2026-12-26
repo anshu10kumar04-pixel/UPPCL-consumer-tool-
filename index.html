@@ -5619,7 +5619,7 @@ function syncAtrFromSheet(){
 const ADMIN_PIN='1995', USER_PIN='1234', REVENUE_PIN='1111';
 const SESSION_TIMEOUT = 24 * 60 * 60 * 1000; // 24 hours
 var RC_REGISTER_URL = 'https://script.google.com/a/macros/uppcl.org/s/AKfycbz4D_fYXfj3ADj9yoOhDdhLSEiL_X_na4Im29N4c8scB7zawKR7-G7Ppzwpev7BgKRk/exec';
-var OTS_URL = 'https://script.google.com/a/macros/dvvnl.org/s/AKfycby0nYUylTwUiyNA9g0M3RX6xuG507uimGAofe2_WC-ez7NTRPke77vsfBQW5oGjD7K41w/exec';
+var OTS_URL = 'https://script.google.com/macros/s/AKfycby0nYUylTwUiyNA9g0M3RX6xuG507uimGAofe2_WC-ez7NTRPke77vsfBQW5oGjD7K41w/exec';
 let currentPin='', loginRole='admin', CURRENT_ROLE=null;
 
 function setLoginRole(r){ loginRole=r; gel('tab-admin').classList.toggle('active',r==='admin'); gel('tab-user').classList.toggle('active',r==='user'); var tr=gel('tab-revenue'); if(tr) tr.classList.toggle('active',r==='revenue'); pinReset(); }
