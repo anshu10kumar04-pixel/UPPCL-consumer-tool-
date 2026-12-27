@@ -388,9 +388,9 @@ select option{background:#fff;color:#1E1B4B;}
   <div class="tabs">
     <div class="tab active" onclick="st('lookup')" ontouchstart="st('lookup')">🔍 SEARCH</div>
     <div class="tab" id="tab-defaulter" onclick="st('defaulter')" ontouchstart="st('defaulter')">⚠️ DEFAULTERS</div>
-    <div class="tab" onclick="st('fieldatr')" ontouchstart="st('fieldatr')">🧾 FIELD ATR</div>
-    <div class="tab" onclick="st('calling')" ontouchstart="st('calling')">📞 CALLING</div>
-    <div class="tab" onclick="st('fieldvisit')" ontouchstart="st('fieldvisit')">🚶 FIELD VISIT</div>
+    <div class="tab" id="tab-fieldatr" onclick="st('fieldatr')" ontouchstart="st('fieldatr')">🧾 FIELD ATR</div>
+    <div class="tab" id="tab-calling" onclick="st('calling')" ontouchstart="st('calling')">📞 CALLING</div>
+    <div class="tab" id="tab-fieldvisit" onclick="st('fieldvisit')" ontouchstart="st('fieldvisit')">🚶 FIELD VISIT</div>
     <div class="tab mob-hide" id="tab-dashboard" onclick="st('dashboard')" ontouchstart="st('dashboard')">📊 DASHBOARD</div>
     <div class="tab" id="tab-progress" onclick="st('progress')" ontouchstart="st('progress')">📈 PROGRESS REPORT</div>
     <div class="tab" id="tab-ots" onclick="st('ots')" ontouchstart="st('ots')">🧾 OTS (BBSY)</div>
@@ -5755,14 +5755,21 @@ function loginSuccess(role){
 }
 function applyRoleRestrictions(role){
   // Reset controlled tabs to default visibility first (handles switching roles without a page reload)
-  ['tab-defaulter','tab-map','tab-dashboard','tab-progress','tab-ots','tab-section3'].forEach(function(id){ var el=gel(id); if(el) el.style.display=''; });
+  ['tab-defaulter','tab-map','tab-dashboard','tab-progress','tab-ots','tab-section3','tab-fieldatr','tab-calling','tab-fieldvisit'].forEach(function(id){ var el=gel(id); if(el) el.style.display=''; });
   var settingsTab=gel('tab-settings'); if(settingsTab) settingsTab.style.display='none';
 
   if(role==='admin'){ if(settingsTab) settingsTab.style.display=''; }
 
-  // REVENUE WORK profile: only SEARCH, FIELD ATR, CALLING, FIELD VISIT tabs
+  // FIELD ATR / CALLING / FIELD VISIT: admin only (work moved to the app) — hidden for user and revenue work
+  if(role==='user'||role==='revenue'){
+    ['tab-fieldatr','tab-calling','tab-fieldvisit'].forEach(function(id){
+      var el=gel(id); if(el) el.style.display='none';
+    });
+  }
+
+  // REVENUE WORK profile: SEARCH and OTS only (Field ATR/Calling/Field Visit hidden above, admin only)
   if(role==='revenue'){
-    ['tab-defaulter','tab-map','tab-dashboard','tab-progress','tab-ots','tab-section3'].forEach(function(id){
+    ['tab-defaulter','tab-map','tab-dashboard','tab-progress','tab-section3'].forEach(function(id){
       var el=gel(id); if(el) el.style.display='none';
     });
   }
