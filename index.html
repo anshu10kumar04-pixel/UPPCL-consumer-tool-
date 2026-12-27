@@ -8964,7 +8964,7 @@ var OTS_DATA = [], _otsLoaded = false, _otsBuilt = false, _otsSub = 'list';
 var otsListF  = {je:'All JE', ss:'All Substations', feeder:'All Feeders', tariff:'All Tariff', type:'सभी (All)', status:'All', nv:'All', q:''};
 var OTS_STATUS_OPTIONS = ['All','Active Consumer','Non Active'];
 var OTS_NV_OPTIONS = ['All','NP','LU'];
-var otsSumF   = {je:'All JE', ss:'All Substations', feeder:'All Feeders', tariff:'All Tariff', type:'सभी (All)'};
+var otsSumF   = {je:'All JE', ss:'All Substations', feeder:'All Feeders', tariff:'All Tariff', type:'सभी (All)', status:'All', nv:'All'};
 var otsFieldF = {je:'All JE', ss:'All Substations', tariff:'All Tariff', sm:'All (SM+Non-SM)', status:'All', nv:'All', q:''};
 
 var OTS_TYPE_OPTIONS = ['सभी (All)','🔴 SM Disconnected (DC)','🟢 SM Reconnected (not on DC)','Non-SM — बकाया वाले (Due > 0)','Non-SM — शून्य बकाया'];
@@ -9275,6 +9275,8 @@ function otsRenderSummary(){
       otsSelectHtml('ots-s-ss','SUBSTATION', otsSsOptionsFor(otsSumF.je), otsSumF.ss, 'otsSumChange(\'ss\',this.value)') +
       otsSelectHtml('ots-s-tariff','TARIFF', otsTariffOptions(), otsSumF.tariff, 'otsSumChange(\'tariff\',this.value)') +
       otsSelectHtml('ots-s-type','DEFAULTER TYPE', OTS_TYPE_OPTIONS, otsSumF.type, 'otsSumChange(\'type\',this.value)') +
+      otsSelectHtml('ots-s-status','STATUS', OTS_STATUS_OPTIONS, otsSumF.status, 'otsSumChange(\'status\',this.value)') +
+      otsSelectHtml('ots-s-nv','NV FLAG', OTS_NV_OPTIONS, otsSumF.nv, 'otsSumChange(\'nv\',this.value)') +
     '</div>' +
     '<div id="ots-s-grand" style="font-weight:700;color:var(--accent);margin-bottom:10px;"></div>' +
     '<div id="ots-s-body"></div>';
@@ -9294,7 +9296,9 @@ function otsSumFiltered(){
     return (f.je==='All JE' || c.je===f.je) &&
       (f.ss==='All Substations' || otsDrop(c.ss)===f.ss) &&
       (f.tariff==='All Tariff' || c.tariff===f.tariff) &&
-      otsMatchesType(c, f.type);
+      otsMatchesType(c, f.type) &&
+      (f.status==='All' || (f.status==='Active Consumer' ? c.active : !c.active)) &&
+      (f.nv==='All' || c.nvFlag===f.nv);
   });
 }
 
