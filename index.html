@@ -9064,7 +9064,7 @@ function otsRenderList(){
     '<div style="overflow:auto;max-height:520px;border:1px solid var(--border);border-radius:8px;">' +
       '<table style="width:100%;border-collapse:collapse;font-size:12.5px;">' +
         '<thead style="background:var(--accent);color:#fff;position:sticky;top:0;"><tr>' +
-          ['#','Account ID','Name','Mobile','SS','Feeder','ST','Load','Due Amt','LPSC'].map(function(h){return '<th style="padding:6px;text-align:left;white-space:nowrap;">'+h+'</th>';}).join('') +
+          ['#','Account ID','Name','Address','Mobile','SS','Feeder','ST','Load','LP Date','LP Amt','Due Amt','LPSC'].map(function(h){return '<th style="padding:6px;text-align:left;white-space:nowrap;">'+h+'</th>';}).join('') +
         '</tr></thead><tbody id="ots-l-tbody"></tbody></table>' +
     '</div>' +
     '<div id="ots-l-more" style="padding:8px 0;color:var(--muted);font-size:12.5px;"></div>';
@@ -9105,44 +9105,143 @@ function otsApplyListFilter(){
         '<td style="padding:5px;">'+(i+1)+'</td>' +
         '<td style="padding:5px;">'+otsEsc(c.id)+'</td>' +
         '<td style="padding:5px;">'+otsEsc(c.name)+'</td>' +
+        '<td style="padding:5px;">'+otsEsc(c.addr)+'</td>' +
         '<td style="padding:5px;">'+otsEsc(c.mobile)+'</td>' +
         '<td style="padding:5px;">'+otsEsc(otsDrop(c.ss))+'</td>' +
         '<td style="padding:5px;">'+otsEsc(otsDrop(c.feeder))+'</td>' +
         '<td style="padding:5px;">'+otsEsc(c.tariff)+'</td>' +
         '<td style="padding:5px;">'+(c.load||0)+'</td>' +
+        '<td style="padding:5px;">'+otsEsc(c.lpdate)+'</td>' +
+        '<td style="padding:5px;text-align:right;">'+otsInr(c.lpamt)+'</td>' +
         '<td style="padding:5px;text-align:right;">'+otsInr(c.out)+'</td>' +
         '<td style="padding:5px;text-align:right;">'+otsInr(c.lpsc)+'</td>' +
       '</tr>';
-    }).join('') || '<tr><td colspan="10" style="padding:20px;text-align:center;color:var(--muted);">कोई उपभोक्ता नहीं मिला</td></tr>';
+    }).join('') || '<tr><td colspan="13" style="padding:20px;text-align:center;color:var(--muted);">कोई उपभोक्ता नहीं मिला</td></tr>';
   }
   var moreEl = gel('ots-l-more');
   if(moreEl) moreEl.textContent = rows.length > SHOW_CAP ? ('सूची में ऊपर पहले '+SHOW_CAP+' उपभोक्ता दिखाए गए हैं — PDF Download में सभी '+rows.length+' शामिल होंगे।') : '';
 }
 
+// Same nearest-neighbor-by-location sort the defaulter list PDF uses (nnRouteSortDef),
+// but reading OTS_DATA's own lat/lon field names (lat/lon, not LAT/LON).
+function nnRouteSortOts(records){
+  var withGeo = [], noGeo = [];
+  records.forEach(function(r){
+    var lat=parseFloat(r.lat), lon=parseFloat(r.lon);
+    if(lat>50){ var t=lat; lat=lon; lon=t; }
+    if(lat>20 && lat<30 && lon>70 && lon<85){ r._pdfLat=lat; r._pdfLon=lon; withGeo.push(r); }
+    else noGeo.push(r);
+  });
+  if(!withGeo.length) return noGeo;
+  var remaining = withGeo.slice();
+  var route = [remaining.shift()];
+  while(remaining.length){
+    var last = route[route.length-1];
+    var bestIdx = 0, bestDist = Infinity;
+    for(var i=0;i<remaining.length;i++){
+      var d = haversine(last._pdfLat,last._pdfLon,remaining[i]._pdfLat,remaining[i]._pdfLon);
+      if(d<bestDist){ bestDist=d; bestIdx=i; }
+    }
+    route.push(remaining.splice(bestIdx,1)[0]);
+  }
+  return route.concat(noGeo);
+}
+
+// Same layout/format as the DEFAULTER list PDF export (expDefPdf): grouped by
+// feeder, each group route-sorted by location (lat/lon), group sub-header row,
+// 70%-page-fill rule between groups, same footer style — but with DUE (due
+// date) dropped and a SURCHARGE (LPSC) column added, per the OTS list's own
+// needs.
 function otsExportListPdf(){
   if(!window.jspdf || !window.jspdf.jsPDF){ alert('PDF library still loading — please try again in a moment.'); return; }
   var rows = otsListFiltered();
   if(!rows.length){ alert('फ़िल्टर के साथ कोई उपभोक्ता नहीं मिला'); return; }
   if(rows.length > 3000 && !confirm(rows.length.toLocaleString()+' उपभोक्ता मैच हुए — यह एक बड़ी PDF होगी (कई पेज), थोड़ा समय लग सकता है। फ़िल्टर संकरा करें, या OK दबाकर जारी रखें।')) return;
 
+  // Group by stripped feeder name, sort groups alphabetically, NN-route-sort (by location) within each
+  var groups = {};
+  rows.forEach(function(c){
+    var fk = otsDrop(c.feeder) || '(NO FEEDER)';
+    (groups[fk] = groups[fk] || []).push(c);
+  });
+  var feederNames = Object.keys(groups).sort();
+  var totalOut = rows.reduce(function(s,c){return s+(c.out||0);},0);
+
+  var ssLabel = otsListF.ss!=='All Substations' ? otsListF.ss : 'ALL SUBSTATIONS';
+  var feedLabel = otsListF.feeder!=='All Feeders' ? otsListF.feeder : '';
+  var criteria = otsListF.type!=='सभी (All)' ? otsListF.type : 'All Defaulters';
+  var footerLeft = 'OTS (BBSY) | '+ssLabel+(feedLabel?(' | '+feedLabel):'')+' | '+criteria+' | Count:'+rows.length.toLocaleString()+' | Total Out:'+otsInr(totalOut);
+
+  var heads  = ['#','ACCT ID','NAME','MOBILE','ADDRESS','METER NO','TRF','LD','OUT.AMT','LP AMT','LP DATE','SURCHARGE'];
+  var widths = [20.72,51.80,83.35,51.80,228.49,58.70,28.97,24.56,48.35,43.35,48.35,43.45]; // pt, same total width as the defaulter-list PDF
+  var columnStyles = {
+    0:{cellWidth:widths[0], halign:'center'},
+    1:{cellWidth:widths[1]},
+    2:{cellWidth:widths[2]},
+    3:{cellWidth:widths[3]},
+    4:{cellWidth:widths[4]},
+    5:{cellWidth:widths[5]},
+    6:{cellWidth:widths[6], halign:'center'},
+    7:{cellWidth:widths[7], halign:'right'},
+    8:{cellWidth:widths[8], halign:'right'},
+    9:{cellWidth:widths[9], halign:'right'},
+    10:{cellWidth:widths[10], halign:'center'},
+    11:{cellWidth:widths[11], halign:'right'}
+  };
+
   var { jsPDF } = window.jspdf;
   var doc = new jsPDF({ orientation:'landscape', unit:'pt', format:'letter' });
-  var heads = ['#','Account ID','Name','Mobile','SS','Feeder','ST','Load','Due Amt','LPSC'];
-  var body = rows.map(function(c,i){
-    return [i+1, c.id||'', c.name||'', c.mobile||'', otsDrop(c.ss), otsDrop(c.feeder), c.tariff||'', c.load||0, otsInr(c.out), otsInr(c.lpsc)];
+  var TOP_MARGIN = 18, BOTTOM_MARGIN = 26;
+  var usableH = doc.internal.pageSize.getHeight() - TOP_MARGIN - BOTTOM_MARGIN;
+  var rank = 0;
+  feederNames.forEach(function(fname, gIdx){
+    var ordered = nnRouteSortOts(groups[fname]);
+    var groupBody = [[{ content: fname+'  (' + ordered.length + ')', colSpan: 12,
+      styles: { fillColor:[224,231,239], textColor:[31,78,120], fontStyle:'bold', halign:'left', fontSize:7.6 } }]];
+    ordered.forEach(function(c){
+      rank++;
+      groupBody.push([
+        rank,
+        c.id||'',
+        c.name||'',
+        c.mobile||'',
+        c.addr||'',
+        c.meter||'',
+        c.tariff||'',
+        c.load||0,
+        Math.round(c.out||0).toLocaleString('en-IN'),
+        Math.round(c.lpamt||0).toLocaleString('en-IN'),
+        c.lpdate||'',
+        Math.round(c.lpsc||0).toLocaleString('en-IN')
+      ]);
+    });
+    var startY = TOP_MARGIN;
+    if(gIdx>0){
+      var prevFinalY = doc.lastAutoTable.finalY;
+      var fillFraction = (prevFinalY - TOP_MARGIN) / usableH;
+      if(fillFraction > 0.70) doc.addPage();
+      else startY = prevFinalY + 6;
+    }
+    doc.autoTable({
+      head: [heads],
+      body: groupBody,
+      startY: startY,
+      margin: { left:11.4, right:48.7, top:18, bottom:26 },
+      styles: { font:'helvetica', fontSize:7.33, cellPadding:2, lineColor:[0,0,0], lineWidth:0.5, overflow:'ellipsize', valign:'middle' },
+      headStyles: { fillColor:[31,78,120], textColor:[255,255,255], fontStyle:'bold', fontSize:7.33 },
+      columnStyles: columnStyles
+    });
   });
-  doc.autoTable({
-    head: [heads], body: body, margin:{left:11.4,right:48.7,top:18,bottom:26}, startY: 18,
-    styles: { font:'helvetica', fontSize:7.33, cellPadding:2, lineColor:[0,0,0], lineWidth:0.5, overflow:'ellipsize', valign:'middle' },
-    headStyles: { fillColor:[31,78,120], textColor:[255,255,255], fontStyle:'bold', fontSize:7.33 },
-    columnStyles: { 0:{cellWidth:24,halign:'center'}, 7:{cellWidth:40,halign:'center'}, 8:{cellWidth:60,halign:'right'}, 9:{cellWidth:60,halign:'right'} }
-  });
+
   var pageCount = doc.internal.getNumberOfPages();
   for(var p=1;p<=pageCount;p++){
     doc.setPage(p); doc.setFont('helvetica','normal'); doc.setFontSize(7.5); doc.setTextColor(90,90,90);
-    doc.text('OTS Consumer List - Total '+rows.length+' | Page '+p+' of '+pageCount, 11.4, 601.5);
+    doc.text(footerLeft+' | Page '+p+' of '+pageCount, 11.4, 601.5);
   }
-  doc.save('OTS_List_Export_'+Date.now()+'.pdf');
+  var fnSafe = function(s){
+    return String(s||'').replace(/[\\\/:*?"<>|]/g,'-').replace(/\s*,\s*/g,'_').replace(/\s+/g,'_').replace(/_+/g,'_');
+  };
+  doc.save('OTS_List_'+fnSafe(ssLabel)+(feedLabel?('_'+fnSafe(feedLabel)):'')+'_'+Date.now()+'.pdf');
 }
 
 // ─── SUMMARY (BBSY Progress, JE → SS → Feeder auto drill-down) ───────────
