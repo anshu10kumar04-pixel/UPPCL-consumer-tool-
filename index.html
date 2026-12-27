@@ -838,6 +838,20 @@ select option{background:#fff;color:#1E1B4B;}
           <option value="prev2">Other (Older/Never Paid)</option>
         </select></div>
       </div>
+      <div><div class="lbl">STATUS</div>
+        <div class="sw"><select id="fvv-status" onchange="runFieldVisitFilter()">
+          <option value="All">All</option>
+          <option value="Active Consumer">Active Consumer</option>
+          <option value="Non Active">Non Active</option>
+        </select></div>
+      </div>
+      <div><div class="lbl">NV FLAG</div>
+        <div class="sw"><select id="fvv-nv" onchange="runFieldVisitFilter()">
+          <option value="All">All</option>
+          <option value="NP">NP</option>
+          <option value="LU">LU</option>
+        </select></div>
+      </div>
       <div class="ms-wrap" id="fvv-outstanding-wrap">
         <div class="lbl">OUTSTANDING RANGE</div>
         <button class="ms-btn" id="fvv-outstanding-btn" onclick="toggleMs('fvv-outstanding-dd')">ALL AMOUNTS</button>
@@ -8947,9 +8961,11 @@ var OTS_DATA_URL = 'https://raw.githubusercontent.com/anshu10kumar04-pixel/UPPCL
 
 var OTS_DATA = [], _otsLoaded = false, _otsBuilt = false, _otsSub = 'list';
 
-var otsListF  = {je:'All JE', ss:'All Substations', feeder:'All Feeders', tariff:'All Tariff', type:'सभी (All)', q:''};
+var otsListF  = {je:'All JE', ss:'All Substations', feeder:'All Feeders', tariff:'All Tariff', type:'सभी (All)', status:'All', nv:'All', q:''};
+var OTS_STATUS_OPTIONS = ['All','Active Consumer','Non Active'];
+var OTS_NV_OPTIONS = ['All','NP','LU'];
 var otsSumF   = {je:'All JE', ss:'All Substations', feeder:'All Feeders', tariff:'All Tariff', type:'सभी (All)'};
-var otsFieldF = {je:'All JE', ss:'All Substations', tariff:'All Tariff', sm:'All (SM+Non-SM)', q:''};
+var otsFieldF = {je:'All JE', ss:'All Substations', tariff:'All Tariff', sm:'All (SM+Non-SM)', status:'All', nv:'All', q:''};
 
 var OTS_TYPE_OPTIONS = ['सभी (All)','🔴 SM Disconnected (DC)','🟢 SM Reconnected (not on DC)','Non-SM — बकाया वाले (Due > 0)','Non-SM — शून्य बकाया'];
 var OTS_SM_OPTIONS = ['All (SM+Non-SM)','SM - Still DC','SM - Reconnected/OK','Non-SM'];
@@ -9054,6 +9070,8 @@ function otsRenderList(){
       otsSelectHtml('ots-l-feeder','FEEDER', otsFeederOptionsFor(otsListF.je, otsListF.ss), otsListF.feeder, 'otsListChange(\'feeder\',this.value)') +
       otsSelectHtml('ots-l-tariff','TARIFF', otsTariffOptions(), otsListF.tariff, 'otsListChange(\'tariff\',this.value)') +
       otsSelectHtml('ots-l-type','DEFAULTER TYPE', OTS_TYPE_OPTIONS, otsListF.type, 'otsListChange(\'type\',this.value)') +
+      otsSelectHtml('ots-l-status','STATUS', OTS_STATUS_OPTIONS, otsListF.status, 'otsListChange(\'status\',this.value)') +
+      otsSelectHtml('ots-l-nv','NV FLAG', OTS_NV_OPTIONS, otsListF.nv, 'otsListChange(\'nv\',this.value)') +
     '</div>' +
     '<div style="display:flex;gap:10px;align-items:center;margin-bottom:10px;flex-wrap:wrap;">' +
       '<input id="ots-l-q" placeholder="Search Account ID / Name / Mobile" oninput="otsListChange(\'q\',this.value)" ' +
@@ -9086,6 +9104,8 @@ function otsListFiltered(){
       (f.feeder==='All Feeders' || otsDrop(c.feeder)===f.feeder) &&
       (f.tariff==='All Tariff' || c.tariff===f.tariff) &&
       otsMatchesType(c, f.type) &&
+      (f.status==='All' || (f.status==='Active Consumer' ? c.active : !c.active)) &&
+      (f.nv==='All' || c.nvFlag===f.nv) &&
       (!f.q || (c.id||'').indexOf(f.q)>-1 || (c.name||'').toLowerCase().indexOf(f.q.toLowerCase())>-1 || (c.mobile||'').indexOf(f.q)>-1);
   });
 }
@@ -9387,6 +9407,8 @@ function otsRenderField(){
       otsSelectHtml('ots-f-ss','SUBSTATION', otsSsOptionsFor(otsFieldF.je), otsFieldF.ss, 'otsFieldChange(\'ss\',this.value)') +
       otsSelectHtml('ots-f-tariff','TARIFF', ['All Tariff','LMV1','LMV2'], otsFieldF.tariff, 'otsFieldChange(\'tariff\',this.value)') +
       otsSelectHtml('ots-f-sm','SM STATUS', OTS_SM_OPTIONS, otsFieldF.sm, 'otsFieldChange(\'sm\',this.value)') +
+      otsSelectHtml('ots-f-status','STATUS', OTS_STATUS_OPTIONS, otsFieldF.status, 'otsFieldChange(\'status\',this.value)') +
+      otsSelectHtml('ots-f-nv','NV FLAG', OTS_NV_OPTIONS, otsFieldF.nv, 'otsFieldChange(\'nv\',this.value)') +
     '</div>' +
     '<input id="ots-f-q" placeholder="Search Account ID / Name / Mobile" oninput="otsFieldChange(\'q\',this.value)" ' +
       'style="width:100%;padding:8px 10px;margin-bottom:10px;border:1px solid var(--border);border-radius:8px;font-family:var(--fb);"/>' +
@@ -9409,6 +9431,8 @@ function otsFieldFiltered(){
       (f.ss==='All Substations' || otsDrop(c.ss)===f.ss) &&
       (f.tariff==='All Tariff' || c.tariff===f.tariff) &&
       otsMatchesSm(c, f.sm) &&
+      (f.status==='All' || (f.status==='Active Consumer' ? c.active : !c.active)) &&
+      (f.nv==='All' || c.nvFlag===f.nv) &&
       (!f.q || (c.id||'').indexOf(f.q)>-1 || (c.name||'').toLowerCase().indexOf(f.q.toLowerCase())>-1 || (c.mobile||'').indexOf(f.q)>-1);
   });
   if(otsFieldMyLoc){
@@ -10725,15 +10749,30 @@ function loadFieldVisitTab(){
   if(!_callPushLoaded){ loadCallPushList(loadFieldVisitTab); return; }
   if(!_photoLinksLoaded){ loadPhotoLinks(loadFieldVisitTab); return; }
   if(!_atrLogsLoaded){ loadAtrLogs(loadFieldVisitTab); return; }
+  // OTS data (ots_data.json) carries the CON_STATUS-derived Active/Non-Active flag and the
+  // NP/LU flag for consumers it covers — reused here (not refetched) so Field Visit can offer
+  // the same STATUS / NV FLAG filters as the OTS list. Not every Field Visit account is in the
+  // OTS-eligible file; those simply have no status/nv tag and only show under "All".
+  if(!_otsLoaded){ loadOtsData(loadFieldVisitTab); return; }
   buildFieldVisitPanel();
+}
+
+function fvOtsTagLookup(){
+  if(window._fvOtsTagMap) return window._fvOtsTagMap;
+  var map = {};
+  OTS_DATA.forEach(function(c){ map[String(c.id)] = { active: c.active, nvFlag: c.nvFlag }; });
+  window._fvOtsTagMap = map;
+  return map;
 }
 
 function fvBaseData(){
   syncLiveOutstanding(); // keep DEF_ALL.OUTSTANDING live so paid-off consumers drop out below
   var top16 = getTop16SSList();
+  var tagMap = fvOtsTagLookup();
   return DEF_ALL.map(function(r){
     var tariff = (window._tariffLookup && window._tariffLookup[String(r.ACCT_ID)]) || stToTariff(r.SUPPLY_TYPE) || '';
-    return Object.assign({}, r, { TARIFF: tariff });
+    var tag = tagMap[String(r.ACCT_ID).replace(/^0+/, '').padStart(10,'0')] || tagMap[String(r.ACCT_ID)];
+    return Object.assign({}, r, { TARIFF: tariff, _ACTIVE: tag ? tag.active : null, _NV: tag ? tag.nvFlag : '' });
   }).filter(function(r){
     if(!isTop16SS(r.SUBSTATION, top16)) return false; // only top-16-SS consumers go into Field Visit list
     var liveOut = parseFloat(r.OUTSTANDING)||0;
@@ -10758,6 +10797,8 @@ function runFieldVisitFilter(){
   var selSm = getSelectedRangeX('fvv-sm-dd');
   var selBasis = getSelectedRangeX('fvv-basis-dd');
   var lpMonthF = gel('fvv-lp-month') ? gel('fvv-lp-month').value : '';
+  var statusF = gel('fvv-status') ? gel('fvv-status').value : 'All';
+  var nvF = gel('fvv-nv') ? gel('fvv-nv').value : 'All';
   var sortDir = gel('fvv-sort') ? gel('fvv-sort').value : 'desc';
   var now = new Date(), curM=now.getMonth(), curY=now.getFullYear();
   var prevM = curM===0?11:curM-1, prevY = curM===0?curY-1:curY;
@@ -10795,6 +10836,8 @@ function runFieldVisitFilter(){
       if(lpMonthF==='prev' && !(lpM===prevM && lpY===prevY)) return false;
       if(lpMonthF==='prev2'){ var isPrevOrCur=(lpM===curM&&lpY===curY)||(lpM===prevM&&lpY===prevY); if(isPrevOrCur) return false; }
     }
+    if(statusF!=='All'){ if(r._ACTIVE===null) return false; if(statusF==='Active Consumer' && !r._ACTIVE) return false; if(statusF==='Non Active' && r._ACTIVE) return false; }
+    if(nvF!=='All' && r._NV!==nvF) return false;
     if(q && !String(r.ACCT_ID).includes(q) && !(r.NAME && r.NAME.toLowerCase().includes(q)) && !(r.MOBILE && String(r.MOBILE).includes(q))) return false;
     return true;
   }).map(function(r){
@@ -10847,6 +10890,8 @@ function renderFieldVisitTable(page){
 function resetFieldVisit(){
   if(gel('fvv-search')) gel('fvv-search').value='';
   if(gel('fvv-lp-month')) gel('fvv-lp-month').value='';
+  if(gel('fvv-status')) gel('fvv-status').value='All';
+  if(gel('fvv-nv')) gel('fvv-nv').value='All';
   if(gel('fvv-sort')) gel('fvv-sort').value='desc';
   _fvvSelSubs.length=0; _fvvSelFeeds.length=0; _fvvSelSupplies.length=0;
   buildMsOptionsX('fvv','sub', getAllSubValuesX('fvv'));
