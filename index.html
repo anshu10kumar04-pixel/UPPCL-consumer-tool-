@@ -892,6 +892,7 @@ select option{background:#fff;color:#1E1B4B;}
 
   <!-- DEFAULTERS PANEL -->
   <div class="panel" id="panel-defaulter">
+    <button id="def-geo-btn" onclick="defToggleNearMe()" title="मेरे पास वाले" style="position:fixed;bottom:24px;right:24px;width:56px;height:56px;border-radius:50%;border:none;background:var(--accent);color:#fff;font-size:22px;box-shadow:0 4px 14px rgba(0,0,0,.35);cursor:pointer;z-index:999;">📍</button>
     <div id="def-title-row" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:8px;">
       <div>
         <div id="def-title-text" style="font-family:var(--fh);font-size:16px;font-weight:700;color:#F43F5E;">⚠️ TOP DEFAULTERS</div>
@@ -8032,6 +8033,27 @@ function syncLiveOutstanding(){
   _syncLiveOutKey = key;
 }
 
+var defMyLoc = null;
+function defToggleNearMe(){
+  var btn = gel('def-geo-btn');
+  if(defMyLoc){
+    defMyLoc = null;
+    if(btn){ btn.style.background='var(--accent)'; btn.textContent='📍'; }
+    runDefaulterFilter();
+    return;
+  }
+  if(!navigator.geolocation){ alert('इस डिवाइस/ब्राउज़र पर लोकेशन उपलब्ध नहीं है।'); return; }
+  if(btn){ btn.textContent='⏳'; btn.disabled=true; }
+  navigator.geolocation.getCurrentPosition(function(pos){
+    defMyLoc = { lat: pos.coords.latitude, lon: pos.coords.longitude };
+    if(btn){ btn.style.background='#16a34a'; btn.textContent='✕'; btn.disabled=false; }
+    runDefaulterFilter();
+  }, function(err){
+    if(btn){ btn.textContent='📍'; btn.disabled=false; }
+    alert('Location नहीं मिल पाई: ' + (err && err.message ? err.message : 'अनुमति अस्वीकृत या अनुपलब्ध'));
+  }, { enableHighAccuracy:true, timeout:15000, maximumAge:60000 });
+}
+
 function runDefaulterFilter(){
   // Keep the live outstanding map + DEF_ALL.OUTSTANDING in sync (paid-off consumers → 0)
   syncLiveOutstanding();
@@ -8169,6 +8191,14 @@ function runDefaulterFilter(){
   });
 
   all.sort(function(a,b){
+    if(defMyLoc){
+      var _aLat=parseFloat(a.LAT)||0, _aLon=parseFloat(a.LON)||0;
+      var _bLat=parseFloat(b.LAT)||0, _bLon=parseFloat(b.LON)||0;
+      var _aOk=(_aLat>20&&_aLat<30&&_aLon>70&&_aLon<85), _bOk=(_bLat>20&&_bLat<30&&_bLon>70&&_bLon<85);
+      var _aD = _aOk ? haversine(defMyLoc.lat, defMyLoc.lon, _aLat, _aLon) : Infinity;
+      var _bD = _bOk ? haversine(defMyLoc.lat, defMyLoc.lon, _bLat, _bLon) : Infinity;
+      return _aD - _bD;
+    }
     if(sortDir==='asc')       return a.OUTSTANDING-b.OUTSTANDING;
     if(sortDir==='load_desc') return (b.LOAD||0)-(a.LOAD||0);
     if(sortDir==='load_asc')  return (a.LOAD||0)-(b.LOAD||0);
@@ -9228,6 +9258,21 @@ function otsApplySummary(){
 }
 
 // ─── FIELD ACTIVITY ───────────────────────────────────────────────────────
+var otsFieldMyLoc = null;
+function otsFieldToggleNearMe(){
+  if(otsFieldMyLoc){ otsFieldMyLoc = null; otsRenderField(); return; }
+  if(!navigator.geolocation){ alert('इस डिवाइस/ब्राउज़र पर लोकेशन उपलब्ध नहीं है।'); return; }
+  var btn = gel('ots-f-geo-btn');
+  if(btn){ btn.textContent = '⏳'; btn.disabled = true; }
+  navigator.geolocation.getCurrentPosition(function(pos){
+    otsFieldMyLoc = { lat: pos.coords.latitude, lon: pos.coords.longitude };
+    otsRenderField();
+  }, function(err){
+    if(btn){ btn.textContent = '📍'; btn.disabled = false; }
+    alert('Location नहीं मिल पाई: ' + (err && err.message ? err.message : 'अनुमति अस्वीकृत या अनुपलब्ध'));
+  }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+}
+
 function otsRenderField(){
   var v = gel('ots-view-field'); if(!v) return;
   v.innerHTML =
@@ -9240,7 +9285,8 @@ function otsRenderField(){
     '<input id="ots-f-q" placeholder="Search Account ID / Name / Mobile" oninput="otsFieldChange(\'q\',this.value)" ' +
       'style="width:100%;padding:8px 10px;margin-bottom:10px;border:1px solid var(--border);border-radius:8px;font-family:var(--fb);"/>' +
     '<div id="ots-f-summary" style="font-weight:700;color:var(--accent);margin-bottom:8px;"></div>' +
-    '<div id="ots-f-list" style="max-height:520px;overflow:auto;border:1px solid var(--border);border-radius:8px;"></div>';
+    '<div id="ots-f-list" style="max-height:520px;overflow:auto;border:1px solid var(--border);border-radius:8px;"></div>' +
+    '<button id="ots-f-geo-btn" onclick="otsFieldToggleNearMe()" title="मेरे पास वाले" style="position:fixed;bottom:24px;right:24px;width:56px;height:56px;border-radius:50%;border:none;background:'+(otsFieldMyLoc?'#16a34a':'var(--accent)')+';color:#fff;font-size:22px;box-shadow:0 4px 14px rgba(0,0,0,.35);cursor:pointer;z-index:999;">'+(otsFieldMyLoc?'✕':'📍')+'</button>';
   otsApplyField();
 }
 
@@ -9252,13 +9298,20 @@ function otsFieldChange(field, value){
 
 function otsFieldFiltered(){
   var f = otsFieldF;
-  return OTS_DATA.filter(function(c){
+  var rows = OTS_DATA.filter(function(c){
     return (f.je==='All JE' || c.je===f.je) &&
       (f.ss==='All Substations' || otsDrop(c.ss)===f.ss) &&
       (f.tariff==='All Tariff' || c.tariff===f.tariff) &&
       otsMatchesSm(c, f.sm) &&
       (!f.q || (c.id||'').indexOf(f.q)>-1 || (c.name||'').toLowerCase().indexOf(f.q.toLowerCase())>-1 || (c.mobile||'').indexOf(f.q)>-1);
   });
+  if(otsFieldMyLoc){
+    rows.forEach(function(c){
+      c._dist = (typeof c.lat==='number' && typeof c.lon==='number') ? haversine(otsFieldMyLoc.lat, otsFieldMyLoc.lon, c.lat, c.lon) : Infinity;
+    });
+    rows.sort(function(a,b){ return a._dist - b._dist; });
+  }
+  return rows;
 }
 
 function otsApplyField(){
@@ -9274,9 +9327,10 @@ function otsApplyField(){
   if(!rows.length){ list.innerHTML = '<div style="padding:20px;text-align:center;color:var(--muted);">कोई उपभोक्ता नहीं मिला</div>'; return; }
   list.innerHTML = rows.slice(0, SHOW_CAP).map(function(c, i){
     var smLabel = c.sm ? (c.dc ? '🔴 Smart — Still DC' : '🟢 Smart — Reconnected/OK') : 'Non-SM';
+    var distLabel = otsFieldMyLoc ? (' | 📍 '+(c._dist===Infinity?'दूरी अज्ञात':c._dist.toFixed(1)+' km')) : '';
     return '<div onclick="otsShowFieldDetail('+i+')" style="padding:10px;border-bottom:1px solid #eee;cursor:pointer;" onmouseover="this.style.background=\'#F8FAFC\'" onmouseout="this.style.background=\'#fff\'">' +
       '<div style="font-weight:700;">'+otsEsc(c.name)+' <span style="font-weight:400;color:var(--muted);">— '+otsEsc(c.id)+'</span></div>' +
-      '<div style="font-size:12.5px;color:var(--muted);">'+otsEsc(otsDrop(c.ss))+' / '+otsEsc(otsDrop(c.feeder))+' | '+otsEsc(c.tariff)+' '+(c.load||0)+'kW | '+smLabel+' | बकाया ₹'+otsInr(c.out)+'</div>' +
+      '<div style="font-size:12.5px;color:var(--muted);">'+otsEsc(otsDrop(c.ss))+' / '+otsEsc(otsDrop(c.feeder))+' | '+otsEsc(c.tariff)+' '+(c.load||0)+'kW | '+smLabel+' | बकाया ₹'+otsInr(c.out)+distLabel+'</div>' +
     '</div>';
   }).join('') + (rows.length > SHOW_CAP ? '<div style="padding:8px;color:var(--muted);font-size:12.5px;">ऊपर पहले '+SHOW_CAP+' दिखाए गए हैं — फ़िल्टर संकरा करें और उपभोक्ता देखें।</div>' : '');
   list.dataset.rows = JSON.stringify(rows.slice(0, SHOW_CAP));
