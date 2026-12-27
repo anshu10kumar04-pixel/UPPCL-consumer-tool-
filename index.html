@@ -8951,13 +8951,15 @@ function expDefPdf(){
 // ─── OTS (BBSY 2026-27) TAB ────────────────────────────────────────────────
 // Ports the native "OTS भेजें" Android app's List / Summary / Field Activity
 // screens into the web Tool, reading the same ots_data.json dataset (pushed
-// to this same GitHub repo alongside index.html) so office staff on a PC can
-// use the identical filters/cascading/PDF-export/WhatsApp-send without the
-// app. WhatsApp sending here opens wa.me with the pre-filled text (step 1 of
-// the app's two-step flow) — a browser cannot attach the notice PDF/audio to
-// a WhatsApp message the way the app's share-intent does, so step 2 (notice
-// + audio) still needs the app; the Field Activity detail view says so.
-var OTS_DATA_URL = 'https://raw.githubusercontent.com/anshu10kumar04-pixel/UPPCL-consumer-tool-/main/ots_data.json';
+// to its own dedicated "OTS" GitHub repo, separate from this tool's repo, so
+// this large/frequently-changing file doesn't bloat the main repo's history)
+// so office staff on a PC can use the identical filters/cascading/PDF-export/
+// WhatsApp-send without the app. WhatsApp sending here opens wa.me with the
+// pre-filled text (step 1 of the app's two-step flow) — a browser cannot
+// attach the notice PDF/audio to a WhatsApp message the way the app's
+// share-intent does, so step 2 (notice + audio) still needs the app; the
+// Field Activity detail view says so.
+var OTS_DATA_URL = 'https://raw.githubusercontent.com/anshu10kumar04-pixel/OTS/main/ots_data.json';
 
 var OTS_DATA = [], _otsLoaded = false, _otsBuilt = false, _otsSub = 'list';
 
@@ -9121,10 +9123,12 @@ function otsApplyListFilter(){
   var tbody = gel('ots-l-tbody');
   if(tbody){
     tbody.innerHTML = rows.slice(0, SHOW_CAP).map(function(c,i){
+      var nvBadge = c.nvFlag==='NP' ? ' <span style="background:#B8860B;color:#fff;font-size:9.5px;font-weight:700;padding:1px 5px;border-radius:4px;">NP</span>'
+                  : c.nvFlag==='LU' ? ' <span style="background:#6A1B9A;color:#fff;font-size:9.5px;font-weight:700;padding:1px 5px;border-radius:4px;">LU</span>' : '';
       return '<tr style="border-bottom:1px solid #eee;">' +
         '<td style="padding:5px;">'+(i+1)+'</td>' +
         '<td style="padding:5px;">'+otsEsc(c.id)+'</td>' +
-        '<td style="padding:5px;">'+otsEsc(c.name)+'</td>' +
+        '<td style="padding:5px;white-space:nowrap;">'+otsEsc(c.name)+nvBadge+'</td>' +
         '<td style="padding:5px;">'+otsEsc(c.addr)+'</td>' +
         '<td style="padding:5px;">'+otsEsc(c.mobile)+'</td>' +
         '<td style="padding:5px;">'+otsEsc(otsDrop(c.ss))+'</td>' +
@@ -9186,14 +9190,27 @@ function otsExportListPdf(){
   });
   var feederNames = Object.keys(groups).sort();
   var totalOut = rows.reduce(function(s,c){return s+(c.out||0);},0);
+  var totalLpsc = rows.reduce(function(s,c){return s+(c.lpsc||0);},0);
+  var npCount = rows.filter(function(c){return c.nvFlag==='NP';}).length;
+  var luCount = rows.filter(function(c){return c.nvFlag==='LU';}).length;
+  var smDcCount = rows.filter(function(c){return c.sm && c.dc;}).length;
 
-  var ssLabel = otsListF.ss!=='All Substations' ? otsListF.ss : 'ALL SUBSTATIONS';
-  var feedLabel = otsListF.feeder!=='All Feeders' ? otsListF.feeder : '';
-  var criteria = otsListF.type!=='सभी (All)' ? otsListF.type : 'All Defaulters';
-  var footerLeft = 'OTS (BBSY) | '+ssLabel+(feedLabel?(' | '+feedLabel):'')+' | '+criteria+' | Count:'+rows.length.toLocaleString()+' | Total Out:'+otsInr(totalOut);
+  // Title/subheader/footer mirror the reference "OTS Eligible — Active Defaulters —
+  // SS: MEDICAL (JE: Ramesh Chandra)" report format exactly.
+  var ssLabel = otsListF.ss!=='All Substations' ? otsListF.ss.toUpperCase() : 'ALL SUBSTATIONS';
+  var jeSuffix = otsListF.je!=='All JE' ? ('  (JE: '+otsListF.je.toUpperCase()+')') : '';
+  var statusLabel = otsListF.status==='Active Consumer' ? 'ACTIVE DEFAULTERS'
+    : (otsListF.status==='Non Active' ? 'NON-ACTIVE DEFAULTERS' : 'DEFAULTERS');
+  var titleText = 'OTS ELIGIBLE — '+statusLabel+' — SS: '+ssLabel+jeSuffix;
+  var subheaderText = 'NP = NEVER PAID: '+npCount+'   |   LU = LONG UNPAID: '+luCount+
+    '   |   SM DC = SM DC: '+smDcCount+'   |   Feeder-wise, location sorted';
+  var footerLeft = ssLabel+' | Consumers: '+rows.length.toLocaleString()+
+    ' | Total OUT.AMT: '+otsInr(totalOut)+' | NOV LPSC: '+otsInr(totalLpsc);
 
-  var heads  = ['#','ACCT ID','NAME','MOBILE','ADDRESS','METER NO','TRF','LD','OUT.AMT','LP AMT','LP DATE','SURCHARGE'];
-  var widths = [20.72,51.80,83.35,51.80,228.49,58.70,28.97,24.56,48.35,43.35,48.35,43.45]; // pt, same total width as the defaulter-list PDF
+  // Same column set/order as the reference report: OUT.AMT, then NOV LPSC, then LP AMT/LP DATE
+  // (no separate trailing SURCHARGE column — LPSC moved right after OUT.AMT and relabeled).
+  var heads  = ['#','ACCT ID','NAME','MOBILE','ADDRESS','METER NO','TRF','LD','OUT.AMT','NOV LPSC','LP AMT','LP DATE'];
+  var widths = [20.72,51.80,83.35,51.80,228.49,58.70,28.97,24.56,48.35,43.45,43.35,48.35]; // pt, same total width as before
   var columnStyles = {
     0:{cellWidth:widths[0], halign:'center'},
     1:{cellWidth:widths[1]},
@@ -9205,63 +9222,93 @@ function otsExportListPdf(){
     7:{cellWidth:widths[7], halign:'right'},
     8:{cellWidth:widths[8], halign:'right'},
     9:{cellWidth:widths[9], halign:'right'},
-    10:{cellWidth:widths[10], halign:'center'},
-    11:{cellWidth:widths[11], halign:'right'}
+    10:{cellWidth:widths[10], halign:'right'},
+    11:{cellWidth:widths[11], halign:'center'}
   };
+  var NAME_COL = 2;
+
+  // NP/LU/SM-DC tag shown directly under the name (matches the reference report's small
+  // maroon-text tags) — "" when none of these apply, same as the reference leaving it blank.
+  function tagFor(c){
+    var parts = [];
+    if(c.nvFlag==='LU') parts.push('LU');
+    if(c.nvFlag==='NP') parts.push('NP');
+    if(c.sm && c.dc) parts.push('SM DC');
+    return parts.join(' ');
+  }
 
   var { jsPDF } = window.jspdf;
   var doc = new jsPDF({ orientation:'landscape', unit:'pt', format:'letter' });
-  var TOP_MARGIN = 18, BOTTOM_MARGIN = 26;
+  var TOP_MARGIN = 40, BOTTOM_MARGIN = 26; // extra top room for the repeated title+subheader
   var usableH = doc.internal.pageSize.getHeight() - TOP_MARGIN - BOTTOM_MARGIN;
   var rank = 0;
+
+  function drawPageHeader(){
+    doc.setFont('helvetica','bold'); doc.setFontSize(11.5); doc.setTextColor(20,30,70);
+    doc.text(titleText, 11.4, 16);
+    doc.setFont('helvetica','normal'); doc.setFontSize(7); doc.setTextColor(90,90,90);
+    doc.text(subheaderText, 11.4, 27);
+  }
+  drawPageHeader();
+
   feederNames.forEach(function(fname, gIdx){
     var ordered = nnRouteSortOts(groups[fname]);
-    var groupBody = [[{ content: fname+'  (' + ordered.length + ')', colSpan: 12,
-      styles: { fillColor:[224,231,239], textColor:[31,78,120], fontStyle:'bold', halign:'left', fontSize:7.6 } }]];
+    var groupTotal = ordered.reduce(function(s,c){return s+(c.out||0);},0);
+    var groupBody = [[{ content: 'FEEDER: '+fname+'   ('+ordered.length+' consumers, OUT.AMT '+
+      Math.round(groupTotal).toLocaleString('en-IN')+')', colSpan: 12,
+      styles: { fillColor:[53,91,153], textColor:[255,255,255], fontStyle:'bold', halign:'left', fontSize:7.6 } }]];
     ordered.forEach(function(c){
       rank++;
+      var tag = tagFor(c);
+      var span = tag ? 2 : 1;
       groupBody.push([
-        rank,
-        c.id||'',
-        c.name||'',
-        c.mobile||'',
-        c.addr||'',
-        c.meter||'',
-        c.tariff||'',
-        c.load||0,
-        Math.round(c.out||0).toLocaleString('en-IN'),
-        Math.round(c.lpamt||0).toLocaleString('en-IN'),
-        c.lpdate||'',
-        Math.round(c.lpsc||0).toLocaleString('en-IN')
+        {content: rank, rowSpan: span},
+        {content: c.id||'', rowSpan: span},
+        {content: c.name||''},
+        {content: c.mobile||'', rowSpan: span},
+        {content: c.addr||'', rowSpan: span},
+        {content: c.meter||'', rowSpan: span},
+        {content: c.tariff||'', rowSpan: span},
+        {content: c.load||0, rowSpan: span},
+        {content: Math.round(c.out||0).toLocaleString('en-IN'), rowSpan: span},
+        {content: Math.round(c.lpsc||0).toLocaleString('en-IN'), rowSpan: span},
+        {content: Math.round(c.lpamt||0).toLocaleString('en-IN'), rowSpan: span},
+        {content: c.lpdate||'', rowSpan: span}
       ]);
+      if(tag){
+        groupBody.push([{content: tag, styles:{textColor:[140,20,20], fontStyle:'bold', fontSize:6}}]);
+      }
     });
     var startY = TOP_MARGIN;
     if(gIdx>0){
       var prevFinalY = doc.lastAutoTable.finalY;
       var fillFraction = (prevFinalY - TOP_MARGIN) / usableH;
-      if(fillFraction > 0.70) doc.addPage();
+      if(fillFraction > 0.70){ doc.addPage(); drawPageHeader(); }
       else startY = prevFinalY + 6;
     }
     doc.autoTable({
       head: [heads],
       body: groupBody,
       startY: startY,
-      margin: { left:11.4, right:48.7, top:18, bottom:26 },
-      styles: { font:'helvetica', fontSize:7.33, cellPadding:2, lineColor:[0,0,0], lineWidth:0.5, overflow:'ellipsize', valign:'middle' },
-      headStyles: { fillColor:[31,78,120], textColor:[255,255,255], fontStyle:'bold', fontSize:7.33 },
-      columnStyles: columnStyles
+      margin: { left:11.4, right:48.7, top:TOP_MARGIN, bottom:BOTTOM_MARGIN },
+      styles: { font:'helvetica', fontSize:7.33, cellPadding:2, lineColor:[170,170,170], lineWidth:0.5, overflow:'linebreak', valign:'top' },
+      headStyles: { fillColor:[31,55,99], textColor:[255,255,255], fontStyle:'bold', fontSize:7.33 },
+      columnStyles: columnStyles,
+      didDrawPage: function(){ if(doc.internal.getCurrentPageInfo().pageNumber>1) drawPageHeader(); }
     });
   });
 
   var pageCount = doc.internal.getNumberOfPages();
   for(var p=1;p<=pageCount;p++){
-    doc.setPage(p); doc.setFont('helvetica','normal'); doc.setFontSize(7.5); doc.setTextColor(90,90,90);
+    doc.setPage(p); doc.setFont('helvetica','normal'); doc.setFontSize(7); doc.setTextColor(90,90,90);
     doc.text(footerLeft+' | Page '+p+' of '+pageCount, 11.4, 601.5);
   }
   var fnSafe = function(s){
     return String(s||'').replace(/[\\\/:*?"<>|]/g,'-').replace(/\s*,\s*/g,'_').replace(/\s+/g,'_').replace(/_+/g,'_');
   };
-  doc.save('OTS_List_'+fnSafe(ssLabel)+(feedLabel?('_'+fnSafe(feedLabel)):'')+'_'+Date.now()+'.pdf');
+  var statusSlug = otsListF.status==='Active Consumer' ? 'Active' : (otsListF.status==='Non Active' ? 'NonActive' : 'All');
+  var jeSlug = otsListF.je!=='All JE' ? ('_JE_'+fnSafe(otsListF.je)) : '';
+  doc.save('OTS_Eligible_'+statusSlug+'_Defaulters_SS_'+fnSafe(ssLabel)+jeSlug+'.pdf');
 }
 
 // ─── SUMMARY (BBSY Progress, JE → SS → Feeder auto drill-down) ───────────
@@ -9461,9 +9508,11 @@ function otsApplyField(){
   if(!rows.length){ list.innerHTML = '<div style="padding:20px;text-align:center;color:var(--muted);">कोई उपभोक्ता नहीं मिला</div>'; return; }
   list.innerHTML = rows.slice(0, SHOW_CAP).map(function(c, i){
     var smLabel = c.sm ? (c.dc ? '🔴 Smart — Still DC' : '🟢 Smart — Reconnected/OK') : 'Non-SM';
+    var nvBadge = c.nvFlag==='NP' ? ' <span style="background:#B8860B;color:#fff;font-size:10px;font-weight:700;padding:2px 6px;border-radius:4px;">NP</span>'
+                : c.nvFlag==='LU' ? ' <span style="background:#6A1B9A;color:#fff;font-size:10px;font-weight:700;padding:2px 6px;border-radius:4px;">LU</span>' : '';
     var distLabel = otsFieldMyLoc ? (' | 📍 '+(c._dist===Infinity?'दूरी अज्ञात':c._dist.toFixed(1)+' km')) : '';
     return '<div onclick="otsShowFieldDetail('+i+')" style="padding:10px;border-bottom:1px solid #eee;cursor:pointer;" onmouseover="this.style.background=\'#F8FAFC\'" onmouseout="this.style.background=\'#fff\'">' +
-      '<div style="font-weight:700;">'+otsEsc(c.name)+' <span style="font-weight:400;color:var(--muted);">— '+otsEsc(c.id)+'</span></div>' +
+      '<div style="font-weight:700;">'+otsEsc(c.name)+' <span style="font-weight:400;color:var(--muted);">— '+otsEsc(c.id)+'</span>'+nvBadge+'</div>' +
       '<div style="font-size:12.5px;color:var(--muted);">'+otsEsc(otsDrop(c.ss))+' / '+otsEsc(otsDrop(c.feeder))+' | '+otsEsc(c.tariff)+' '+(c.load||0)+'kW | '+smLabel+' | बकाया ₹'+otsInr(c.out)+distLabel+'</div>' +
     '</div>';
   }).join('') + (rows.length > SHOW_CAP ? '<div style="padding:8px;color:var(--muted);font-size:12.5px;">ऊपर पहले '+SHOW_CAP+' दिखाए गए हैं — फ़िल्टर संकरा करें और उपभोक्ता देखें।</div>' : '');
@@ -9517,7 +9566,8 @@ function otsShowFieldDetail(idx){
       '<div style="font-size:13.5px;line-height:1.7;white-space:pre-wrap;">' +
         'Name: '+otsEsc(c.name)+'\nAccount ID: '+otsEsc(c.id)+'\nMobile: '+otsEsc(c.mobile)+'\nAddress: '+otsEsc(c.addr)+'\n\n' +
         'Substation: '+otsEsc(c.ss)+'\nFeeder: '+otsEsc(c.feeder)+'\nJE: '+otsEsc(c.je)+'\n\n' +
-        'Tariff: '+otsEsc(c.tariff)+'   Load: '+(c.load||0)+' kW\nMeter No: '+otsEsc(c.meter)+'\nMeter Status: '+smStatus+'\n\n' +
+        'Tariff: '+otsEsc(c.tariff)+'   Load: '+(c.load||0)+' kW\nMeter No: '+otsEsc(c.meter)+'\nMeter Status: '+smStatus+'\n' +
+        'Status: '+(c.active?'Active Consumer':'Non Active')+(c.nvFlag?('   |   NV Flag: '+otsEsc(c.nvFlag)):'')+'\n\n' +
         'Current Outstanding: Rs '+otsInr(c.out)+'\nLPSC (Surcharge): Rs '+otsInr(c.lpsc)+'\n\n' +
         '--- BBSY Phase-wise (100/50/25% surcharge waiver) ---\n' +
         'Phase 1 (Jan-2027): Rs '+ph1+'\nPhase 2 (Feb-2027): Rs '+ph2+'\nPhase 3 (Mar-2027): Rs '+ph3 +
