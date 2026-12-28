@@ -9546,7 +9546,7 @@ function otsRenderField(){
     '<input id="ots-f-q" placeholder="Search Account ID / Name / Mobile" oninput="otsFieldChange(\'q\',this.value)" ' +
       'style="width:100%;padding:8px 10px;margin-bottom:10px;border:1px solid var(--border);border-radius:8px;font-family:var(--fb);"/>' +
     '<div id="ots-f-summary" style="font-weight:700;color:var(--accent);margin-bottom:8px;"></div>' +
-    '<div id="ots-f-list" style="max-height:520px;overflow:auto;border:1px solid var(--border);border-radius:8px;"></div>' +
+    '<div id="ots-f-list" style="max-height:600px;overflow:auto;background:#EEF2F7;border:1px solid var(--border);border-radius:10px;padding:8px;"></div>' +
     '<button id="ots-f-geo-btn" onclick="otsFieldToggleNearMe()" title="मेरे पास वाले" style="position:fixed;bottom:24px;right:24px;width:56px;height:56px;border-radius:50%;border:none;background:'+(otsFieldMyLoc?'#16a34a':'var(--accent)')+';color:#fff;font-size:22px;box-shadow:0 4px 14px rgba(0,0,0,.35);cursor:pointer;z-index:999;">'+(otsFieldMyLoc?'✕':'📍')+'</button>';
   otsApplyField();
 }
@@ -9592,26 +9592,41 @@ function otsApplyField(){
 
   var SHOW_CAP = 200;
   var list = gel('ots-f-list'); if(!list) return;
-  if(!rows.length){ list.innerHTML = '<div style="padding:20px;text-align:center;color:var(--muted);">कोई उपभोक्ता नहीं मिला</div>'; return; }
+  if(!rows.length){ list.innerHTML = '<div style="padding:30px;text-align:center;color:var(--muted);background:#fff;border-radius:8px;">कोई उपभोक्ता नहीं मिला</div>'; return; }
+  // (28-Dec-2026) redesigned from flat bordered rows to proper cards — white rounded card per
+  // consumer on a light-grey list background, with clear visual hierarchy (name/badges on top,
+  // account+location subtitle, then a details row with the due amount picked out in red) —
+  // mirrors the look of the Android app's item_consumer.xml card.
+  var badgeStyle = 'color:#fff;font-size:10px;font-weight:700;padding:2px 7px;border-radius:5px;white-space:nowrap;';
   list.innerHTML = rows.slice(0, SHOW_CAP).map(function(c, i){
     var smLabel = c.sm ? (c.dc ? '🔴 Smart — Still DC' : '🟢 Smart — Reconnected/OK') : 'Non-SM';
-    var nvBadge = c.nvFlag==='NP' ? ' <span style="background:#B8860B;color:#fff;font-size:10px;font-weight:700;padding:2px 6px;border-radius:4px;">NP</span>'
-                : c.nvFlag==='LU' ? ' <span style="background:#6A1B9A;color:#fff;font-size:10px;font-weight:700;padding:2px 6px;border-radius:4px;">LU</span>' : '';
+    var nvBadge = c.nvFlag==='NP' ? ' <span style="background:#B8860B;'+badgeStyle+'">NP</span>'
+                : c.nvFlag==='LU' ? ' <span style="background:#6A1B9A;'+badgeStyle+'">LU</span>' : '';
     // (28-Dec-2026) master CON_STATUS, already carried in ots_data.json's "status" field but
     // never shown anywhere in this view before — small coloured badge, same style as NP/LU.
-    var statusBadge = c.status ? ' <span style="background:'+otsStatusColor(c.status)+';color:#fff;font-size:10px;font-weight:700;padding:2px 6px;border-radius:4px;">'+otsEsc(c.status)+'</span>' : '';
+    var statusBadge = c.status ? ' <span style="background:'+otsStatusColor(c.status)+';'+badgeStyle+'">'+otsEsc(c.status)+'</span>' : '';
     // (28-Dec-2026) ~18% of consumers have no SS and/or no FEEDER on file -- was always printed
     // as "X / Y" regardless, so a blank one left a bare "/" with nothing on either side. Only
     // join with " / " when both sides actually have something; show whichever single one exists
     // alone; "—" only when neither does.
     var ssF = otsDrop(c.ss), fdF = otsDrop(c.feeder);
-    var ssFeederLabel = (ssF && fdF) ? (ssF+' / '+fdF) : (ssF || fdF || '—');
-    var distLabel = otsFieldMyLoc ? (' | 📍 '+(c._dist===Infinity?'दूरी अज्ञात':c._dist.toFixed(1)+' km')) : '';
-    return '<div onclick="otsShowFieldDetail('+i+')" style="padding:10px;border-bottom:1px solid #eee;cursor:pointer;" onmouseover="this.style.background=\'#F8FAFC\'" onmouseout="this.style.background=\'#fff\'">' +
-      '<div style="font-weight:700;">'+otsEsc(c.name)+' <span style="font-weight:400;color:var(--muted);">— '+otsEsc(c.id)+'</span>'+nvBadge+statusBadge+'</div>' +
-      '<div style="font-size:12.5px;color:var(--muted);">'+otsEsc(ssFeederLabel)+' | '+otsEsc(c.tariff)+' '+(c.load||0)+'kW | '+smLabel+' | बकाया ₹'+otsInr(c.out)+distLabel+'</div>' +
+    var ssFeederLabel = ssF && fdF ? (ssF+' / '+fdF) : (ssF || fdF || '—');
+    var distChip = otsFieldMyLoc ? ('<span style="margin-left:8px;color:#1D4ED8;font-weight:700;">📍 '+(c._dist===Infinity?'दूरी अज्ञात':c._dist.toFixed(1)+' km')+'</span>') : '';
+    return '<div onclick="otsShowFieldDetail('+i+')" style="background:#fff;border-radius:10px;padding:12px 14px;margin-bottom:8px;'
+        +'box-shadow:0 1px 2px rgba(16,24,40,.06);border:1px solid #E6EAF0;cursor:pointer;transition:box-shadow .12s,transform .12s;" '
+        +'onmouseover="this.style.boxShadow=\'0 4px 10px rgba(16,24,40,.12)\';this.style.transform=\'translateY(-1px)\'" '
+        +'onmouseout="this.style.boxShadow=\'0 1px 2px rgba(16,24,40,.06)\';this.style.transform=\'none\'">' +
+      '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">' +
+        '<div style="font-weight:700;font-size:14.5px;color:var(--text);line-height:1.3;">'+otsEsc(c.name)+'</div>' +
+        '<div style="display:flex;gap:4px;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end;">'+nvBadge+statusBadge+'</div>' +
+      '</div>' +
+      '<div style="font-size:12px;color:var(--muted);margin-top:3px;">A/C: '+otsEsc(c.id)+'   |   '+otsEsc(ssFeederLabel)+distChip+'</div>' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;padding-top:8px;border-top:1px solid #F1F5F9;">' +
+        '<div style="font-size:12px;color:var(--muted);">'+otsEsc(c.tariff)+' '+(c.load||0)+'kW   |   '+smLabel+'</div>' +
+        '<div style="font-weight:700;font-size:13.5px;color:#B91C1C;">बकाया ₹'+otsInr(c.out)+'</div>' +
+      '</div>' +
     '</div>';
-  }).join('') + (rows.length > SHOW_CAP ? '<div style="padding:8px;color:var(--muted);font-size:12.5px;">ऊपर पहले '+SHOW_CAP+' दिखाए गए हैं — फ़िल्टर संकरा करें और उपभोक्ता देखें।</div>' : '');
+  }).join('') + (rows.length > SHOW_CAP ? '<div style="padding:10px;margin-top:4px;color:var(--muted);font-size:12.5px;text-align:center;background:#fff;border-radius:8px;">ऊपर पहले '+SHOW_CAP+' दिखाए गए हैं — फ़िल्टर संकरा करें और उपभोक्ता देखें।</div>' : '');
   list.dataset.rows = JSON.stringify(rows.slice(0, SHOW_CAP));
 }
 
