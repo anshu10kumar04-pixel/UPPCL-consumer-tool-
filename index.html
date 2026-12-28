@@ -9499,7 +9499,11 @@ function otsApplySummary(){
       html += otsSectionHeaderHtml('JE: '+je);
       var jeTotal = otsTB();
       var bySs = {};
-      byJe[je].forEach(function(c){ var k = otsDrop(c.ss)||'(अज्ञात SS)'; (bySs[k]=bySs[k]||[]).push(c); });
+      // Within the blank-JE bucket, the raw ss values are a long tail of junk/unmatched codes
+      // (account numbers, "0", stray text, ...) that didn't match any of the 16 defined
+      // substations during the data build — consolidate them all into ONE "(अज्ञात SS)" row
+      // instead of a separate row per raw code (mirrors the filter dropdowns' OTS_OTHER_SS bucket).
+      byJe[je].forEach(function(c){ var k = (je === '(अज्ञात JE)') ? '(अज्ञात SS)' : (otsDrop(c.ss)||'(अज्ञात SS)'); (bySs[k]=bySs[k]||[]).push(c); });
       Object.keys(bySs).sort().forEach(function(ss){
         var tb = otsTB();
         bySs[ss].forEach(function(c){ otsTBAdd(tb,c); otsTBAdd(jeTotal,c); otsTBAdd(consolidated,c); });
