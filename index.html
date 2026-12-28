@@ -9141,7 +9141,12 @@ function otsRenderList(){
     '<div style="overflow:auto;max-height:520px;border:1px solid var(--border);border-radius:8px;">' +
       '<table style="width:100%;border-collapse:collapse;font-size:12.5px;">' +
         '<thead style="background:var(--accent);color:#fff;position:sticky;top:0;"><tr>' +
-          ['#','Account ID','Name','Status','Address','Mobile','SS','Feeder','ST','Load','LP Date','LP Amt','Due Amt','LPSC'].map(function(h){return '<th style="padding:6px;text-align:left;white-space:nowrap;">'+h+'</th>';}).join('') +
+          OTS_LIST_COLS.map(function(col){
+            var arrow = (otsListSort.key && otsListSort.key===col.key) ? (otsListSort.dir===1?' \u25B2':' \u25BC') : '';
+            return col.key
+              ? '<th onclick="otsListSortBy(\''+col.key+'\')" style="padding:6px;text-align:left;white-space:nowrap;cursor:pointer;user-select:none;" title="Sort by '+col.label+'">'+col.label+arrow+'</th>'
+              : '<th style="padding:6px;text-align:left;white-space:nowrap;">'+col.label+'</th>';
+          }).join('') +
         '</tr></thead><tbody id="ots-l-tbody"></tbody></table>' +
     '</div>' +
     '<div id="ots-l-more" style="padding:8px 0;color:var(--muted);font-size:12.5px;"></div>';
@@ -9177,8 +9182,73 @@ function otsListFiltered(){
   });
 }
 
+// (28-Dec-2026) clickable column-header sorting for the List tab table — click a sortable
+// header to sort by it (ascending first, click again to flip to descending); the ▲/▼ arrow
+// shows the active column/direction. "#" stays unsortable (it's just the row's position).
+var OTS_LIST_COLS = [
+  {label:'#', key:null},
+  {label:'Account ID', key:'id'},
+  {label:'Name', key:'name'},
+  {label:'Status', key:'status'},
+  {label:'Address', key:'addr'},
+  {label:'Mobile', key:'mobile'},
+  {label:'SS', key:'ss'},
+  {label:'Feeder', key:'feeder'},
+  {label:'ST', key:'tariff'},
+  {label:'Load', key:'load'},
+  {label:'Meter No', key:'meter'},
+  {label:'LP Date', key:'lpdate'},
+  {label:'LP Amt', key:'lpamt'},
+  {label:'Due Amt', key:'out'},
+  {label:'LPSC', key:'lpsc'}
+];
+var otsListSort = {key:null, dir:1};
+function otsListSortBy(key){
+  if(otsListSort.key === key){ otsListSort.dir = -otsListSort.dir; }
+  else { otsListSort.key = key; otsListSort.dir = 1; }
+  otsRenderList();
+}
+var OTS_MONTH_IDX = {JAN:0,FEB:1,MAR:2,APR:3,MAY:4,JUN:5,JUL:6,AUG:7,SEP:8,OCT:9,NOV:10,DEC:11};
+// LP Date values mix 2-digit and 4-digit years in the source data (DD-MMM-YY / DD-MMM-YYYY) —
+// handle both so sorting is still correct regardless of which format a given row has.
+function otsParseDateSort(s){
+  var m = String(s||'').trim().toUpperCase().match(/^(\d{1,2})-([A-Z]{3})-(\d{2,4})$/);
+  if(!m) return null;
+  var day = parseInt(m[1],10), mon = OTS_MONTH_IDX[m[2]], yr = parseInt(m[3],10);
+  if(mon===undefined || isNaN(day) || isNaN(yr)) return null;
+  if(yr < 100) yr += 2000;
+  return new Date(yr, mon, day).getTime();
+}
+var OTS_LIST_SORT_ACCESSORS = {
+  id: function(c){ return c.id||''; },
+  name: function(c){ return c.name||''; },
+  status: function(c){ return c.status||''; },
+  addr: function(c){ return c.addr||''; },
+  mobile: function(c){ return c.mobile||''; },
+  ss: function(c){ return otsDrop(c.ss); },
+  feeder: function(c){ return otsDrop(c.feeder); },
+  tariff: function(c){ return c.tariff||''; },
+  load: function(c){ return c.load||0; },
+  meter: function(c){ return c.meter||''; },
+  lpdate: function(c){ var t=otsParseDateSort(c.lpdate); return t===null ? -Infinity : t; },
+  lpamt: function(c){ return c.lpamt||0; },
+  out: function(c){ return c.out||0; },
+  lpsc: function(c){ return c.lpsc||0; }
+};
+function otsApplySort(rows, sortState){
+  var s = sortState;
+  if(!s || !s.key || !OTS_LIST_SORT_ACCESSORS[s.key]) return rows;
+  var acc = OTS_LIST_SORT_ACCESSORS[s.key];
+  return rows.slice().sort(function(a,b){
+    var av = acc(a), bv = acc(b);
+    if(typeof av === 'number' && typeof bv === 'number') return (av-bv)*s.dir;
+    av = String(av).toLowerCase(); bv = String(bv).toLowerCase();
+    return av.localeCompare(bv) * s.dir;
+  });
+}
+
 function otsApplyListFilter(){
-  var rows = otsListFiltered();
+  var rows = otsApplySort(otsListFiltered(), otsListSort);
   var totalOut = rows.reduce(function(s,c){return s+(c.out||0);},0);
   var totalLpsc = rows.reduce(function(s,c){return s+(c.lpsc||0);},0);
   var sEl = gel('ots-l-summary');
@@ -9192,8 +9262,8 @@ function otsApplyListFilter(){
                   : c.nvFlag==='LU' ? ' <span style="background:#6A1B9A;color:#fff;font-size:9.5px;font-weight:700;padding:1px 5px;border-radius:4px;">LU</span>' : '';
       return '<tr style="border-bottom:1px solid #eee;">' +
         '<td style="padding:5px;">'+(i+1)+'</td>' +
-        '<td style="padding:5px;">'+otsEsc(c.id)+'</td>' +
-        '<td style="padding:5px;white-space:nowrap;">'+otsEsc(c.name)+nvBadge+'</td>' +
+        '<td style="padding:5px;white-space:nowrap;">'+otsEsc(c.id)+nvBadge+'</td>' +
+        '<td style="padding:5px;white-space:nowrap;">'+otsEsc(c.name)+'</td>' +
         '<td style="padding:5px;white-space:nowrap;">'+(c.status ? '<span style="background:'+otsStatusColor(c.status)+';color:#fff;font-size:9.5px;font-weight:700;padding:1px 5px;border-radius:4px;">'+otsEsc(c.status)+'</span>' : '')+'</td>' +
         '<td style="padding:5px;">'+otsEsc(c.addr)+'</td>' +
         '<td style="padding:5px;">'+otsEsc(c.mobile)+'</td>' +
@@ -9201,12 +9271,13 @@ function otsApplyListFilter(){
         '<td style="padding:5px;">'+otsEsc(otsDrop(c.feeder))+'</td>' +
         '<td style="padding:5px;">'+otsEsc(c.tariff)+'</td>' +
         '<td style="padding:5px;">'+(c.load||0)+'</td>' +
+        '<td style="padding:5px;">'+otsEsc(c.meter)+'</td>' +
         '<td style="padding:5px;">'+otsEsc(c.lpdate)+'</td>' +
         '<td style="padding:5px;text-align:right;">'+otsInr(c.lpamt)+'</td>' +
         '<td style="padding:5px;text-align:right;">'+otsInr(c.out)+'</td>' +
         '<td style="padding:5px;text-align:right;">'+otsInr(c.lpsc)+'</td>' +
       '</tr>';
-    }).join('') || '<tr><td colspan="14" style="padding:20px;text-align:center;color:var(--muted);">कोई उपभोक्ता नहीं मिला</td></tr>';
+    }).join('') || '<tr><td colspan="15" style="padding:20px;text-align:center;color:var(--muted);">कोई उपभोक्ता नहीं मिला</td></tr>';
   }
   var moreEl = gel('ots-l-more');
   if(moreEl) moreEl.textContent = rows.length > SHOW_CAP ? ('सूची में ऊपर पहले '+SHOW_CAP+' उपभोक्ता दिखाए गए हैं — PDF Download में सभी '+rows.length+' शामिल होंगे।') : '';
