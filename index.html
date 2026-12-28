@@ -6160,19 +6160,30 @@ function parseFileInto(text, type){
     var line=text.substring(pos,end).trim(); pos=end+1;
     if(!line)continue;
     
-    // Better CSV split handling for quoted commas
-    var v = [];
-    var inQuotes = false;
-    var current = '';
-    for(var i=0; i<line.length; i++){
-      var c = line[i];
-      if(c==='"' && (i===0 || line[i-1]!== '\\\\')){ inQuotes = !inQuotes; }
-      else if(c===',' && !inQuotes){ v.push(current.trim()); current = ''; }
-      else { current += c; }
+    // PERF (28-Dec-2026): most rows have no quoted commas at all (address is the
+    // only field that occasionally has one) -- the char-by-char quote-aware
+    // parser is far slower than a native split() per row, and this loop runs
+    // for every row of every one of the ~75 files fetched on load. Fast path
+    // first; fall back to the exact original char-by-char parser (unchanged)
+    // only for the rare line that actually contains a quote.
+    var v;
+    if(line.indexOf('"') === -1){
+      v = line.split(',').map(function(val){ return val.trim(); });
+    } else {
+      // Better CSV split handling for quoted commas
+      v = [];
+      var inQuotes = false;
+      var current = '';
+      for(var i=0; i<line.length; i++){
+        var c = line[i];
+        if(c==='"' && (i===0 || line[i-1]!== '\\\\')){ inQuotes = !inQuotes; }
+        else if(c===',' && !inQuotes){ v.push(current.trim()); current = ''; }
+        else { current += c; }
+      }
+      v.push(current.trim());
+      // Strip surrounding quotes from values
+      v = v.map(function(val){ return val.replace(/^"|"$/g, '').trim(); });
     }
-    v.push(current.trim());
-    // Strip surrounding quotes from values
-    v = v.map(function(val){ return val.replace(/^"|"$/g, '').trim(); });
 
     var acct = v[iAcct] || ''; if(!acct)continue;
     var key = ac(acct);
