@@ -8985,6 +8985,16 @@ var OTS_SM_OPTIONS = ['All (SM+Non-SM)','SM - Still DC','SM - Reconnected/OK','N
 
 function otsDrop(s){ return String(s||'').split('_')[0]; }
 function otsInr(n){ return Math.round(n||0).toLocaleString('en-IN'); }
+// (28-Dec-2026) master CON_STATUS badge colour, for the Field Activity list/detail —
+// green = actually in service, orange = temporarily disconnected, red = permanent/awaiting
+// disconnection, grey = anything else (FPD, Null, COT, unrecognised).
+function otsStatusColor(s){
+  if(s==='In Service') return '#15803D';
+  if(s==='TD' || s==='TD Migrated' || s==='TD >6 MONTHS') return '#C2410C';
+  if(s==='APD') return '#B91C1C';
+  if(s==='PD' || s==='PD Initiated') return '#7F1D1D';
+  return '#6B7280';
+}
 
 function otsMatchesType(c, type){
   switch(type){
@@ -9004,22 +9014,58 @@ function otsMatchesSm(c, sm){
   }
 }
 
+// Every substation already got assigned a JE during the data build strictly from the 16 defined
+// substation names (see SS_JE in build_ots2.py) — so a blank je means this consumer's ss didn't
+// match any of those 16, and belongs in this single catch-all bucket instead of cluttering the
+// SS dropdown with a long tail of odd/one-off names. Mirrors the Android app's OTHER_SS constant.
+var OTS_OTHER_SS = 'अन्य SS (Other)';
+
 function otsJeOptions(){
   return ['All JE'].concat(Array.from(new Set(OTS_DATA.map(function(c){return c.je;}).filter(Boolean))).sort());
 }
-function otsSsOptionsFor(je){
-  var set = {};
-  OTS_DATA.forEach(function(c){ if(je==='All JE'||c.je===je){ var s=otsDrop(c.ss); if(s) set[s]=1; } });
-  return ['All Substations'].concat(Object.keys(set).sort());
+// `matchOther` is a per-tab predicate covering every filter EXCEPT JE/SS/Feeder itself (tariff,
+// defaulter-type/sm, status, nv) — this is what makes the SS/Feeder dropdowns "cascade": e.g.
+// with "Active Consumer" selected, a substation with no active consumers at all simply won't
+// appear as an option. Search query is deliberately left out (narrows the result list, not the
+// dropdowns). Mirrors the Android app's ssOptionsFor/feederOptionsFor exactly.
+function otsSsOptionsFor(je, matchOther){
+  var base = OTS_DATA.filter(function(c){ return (je==='All JE'||c.je===je) && matchOther(c); });
+  var knownSet = {};
+  base.forEach(function(c){ if(c.je){ var s=otsDrop(c.ss); if(s) knownSet[s]=1; } });
+  var known = Object.keys(knownSet).sort();
+  var hasOther = base.some(function(c){ return !c.je; });
+  return ['All Substations'].concat(known).concat(hasOther ? [OTS_OTHER_SS] : []);
 }
-function otsFeederOptionsFor(je, ss){
-  var set = {};
-  OTS_DATA.forEach(function(c){
-    if((je==='All JE'||c.je===je) && (ss==='All Substations'||otsDrop(c.ss)===ss)){
-      var f=otsDrop(c.feeder); if(f) set[f]=1;
-    }
+function otsFeederOptionsFor(je, ss, matchOther){
+  var base = OTS_DATA.filter(function(c){
+    return (je==='All JE'||c.je===je) &&
+      (ss==='All Substations' || (ss===OTS_OTHER_SS ? !c.je : otsDrop(c.ss)===ss)) &&
+      matchOther(c);
   });
+  var set = {};
+  base.forEach(function(c){ var f=otsDrop(c.feeder); if(f) set[f]=1; });
   return ['All Feeders'].concat(Object.keys(set).sort());
+}
+function otsListMatchOther(c){
+  var f = otsListF;
+  return (f.tariff==='All Tariff'||c.tariff===f.tariff) &&
+    otsMatchesType(c, f.type) &&
+    (f.status==='All' || (f.status==='Active Consumer'?c.active:!c.active)) &&
+    (f.nv==='All'||c.nvFlag===f.nv);
+}
+function otsSumMatchOther(c){
+  var f = otsSumF;
+  return (f.tariff==='All Tariff'||c.tariff===f.tariff) &&
+    otsMatchesType(c, f.type) &&
+    (f.status==='All' || (f.status==='Active Consumer'?c.active:!c.active)) &&
+    (f.nv==='All'||c.nvFlag===f.nv);
+}
+function otsFieldMatchOther(c){
+  var f = otsFieldF;
+  return (f.tariff==='All Tariff'||c.tariff===f.tariff) &&
+    otsMatchesSm(c, f.sm) &&
+    (f.status==='All' || (f.status==='Active Consumer'?c.active:!c.active)) &&
+    (f.nv==='All'||c.nvFlag===f.nv);
 }
 function otsTariffOptions(){
   return ['All Tariff'].concat(Array.from(new Set(OTS_DATA.map(function(c){return c.tariff;}).filter(Boolean))).sort());
@@ -9079,8 +9125,8 @@ function otsRenderList(){
   v.innerHTML =
     '<div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:10px;">' +
       otsSelectHtml('ots-l-je','JE', otsJeOptions(), otsListF.je, 'otsListChange(\'je\',this.value)') +
-      otsSelectHtml('ots-l-ss','SUBSTATION', otsSsOptionsFor(otsListF.je), otsListF.ss, 'otsListChange(\'ss\',this.value)') +
-      otsSelectHtml('ots-l-feeder','FEEDER', otsFeederOptionsFor(otsListF.je, otsListF.ss), otsListF.feeder, 'otsListChange(\'feeder\',this.value)') +
+      otsSelectHtml('ots-l-ss','SUBSTATION', otsSsOptionsFor(otsListF.je, otsListMatchOther), otsListF.ss, 'otsListChange(\'ss\',this.value)') +
+      otsSelectHtml('ots-l-feeder','FEEDER', otsFeederOptionsFor(otsListF.je, otsListF.ss, otsListMatchOther), otsListF.feeder, 'otsListChange(\'feeder\',this.value)') +
       otsSelectHtml('ots-l-tariff','TARIFF', otsTariffOptions(), otsListF.tariff, 'otsListChange(\'tariff\',this.value)') +
       otsSelectHtml('ots-l-type','DEFAULTER TYPE', OTS_TYPE_OPTIONS, otsListF.type, 'otsListChange(\'type\',this.value)') +
       otsSelectHtml('ots-l-status','STATUS', OTS_STATUS_OPTIONS, otsListF.status, 'otsListChange(\'status\',this.value)') +
@@ -9095,7 +9141,7 @@ function otsRenderList(){
     '<div style="overflow:auto;max-height:520px;border:1px solid var(--border);border-radius:8px;">' +
       '<table style="width:100%;border-collapse:collapse;font-size:12.5px;">' +
         '<thead style="background:var(--accent);color:#fff;position:sticky;top:0;"><tr>' +
-          ['#','Account ID','Name','Address','Mobile','SS','Feeder','ST','Load','LP Date','LP Amt','Due Amt','LPSC'].map(function(h){return '<th style="padding:6px;text-align:left;white-space:nowrap;">'+h+'</th>';}).join('') +
+          ['#','Account ID','Name','Status','Address','Mobile','SS','Feeder','ST','Load','LP Date','LP Amt','Due Amt','LPSC'].map(function(h){return '<th style="padding:6px;text-align:left;white-space:nowrap;">'+h+'</th>';}).join('') +
         '</tr></thead><tbody id="ots-l-tbody"></tbody></table>' +
     '</div>' +
     '<div id="ots-l-more" style="padding:8px 0;color:var(--muted);font-size:12.5px;"></div>';
@@ -9106,14 +9152,22 @@ function otsListChange(field, value){
   otsListF[field] = value;
   if(field === 'je'){ otsListF.ss = 'All Substations'; otsListF.feeder = 'All Feeders'; otsRenderList(); return; }
   if(field === 'ss'){ otsListF.feeder = 'All Feeders'; otsRenderList(); return; }
-  otsApplyListFilter();
+  if(field === 'feeder' || field === 'q'){ otsApplyListFilter(); return; }
+  // tariff/type/status/nv changed — these also narrow the SS/Feeder dropdowns (cascading), so
+  // silently drop back to "All ..." if the current SS/Feeder pick is no longer valid, then
+  // re-render to refresh both dropdowns' option lists (mirrors the app's refreshSsOptions()).
+  var ssOpts = otsSsOptionsFor(otsListF.je, otsListMatchOther);
+  if(ssOpts.indexOf(otsListF.ss) === -1) otsListF.ss = 'All Substations';
+  var fdOpts = otsFeederOptionsFor(otsListF.je, otsListF.ss, otsListMatchOther);
+  if(fdOpts.indexOf(otsListF.feeder) === -1) otsListF.feeder = 'All Feeders';
+  otsRenderList();
 }
 
 function otsListFiltered(){
   var f = otsListF;
   return OTS_DATA.filter(function(c){
     return (f.je==='All JE' || c.je===f.je) &&
-      (f.ss==='All Substations' || otsDrop(c.ss)===f.ss) &&
+      (f.ss==='All Substations' || (f.ss===OTS_OTHER_SS ? !c.je : otsDrop(c.ss)===f.ss)) &&
       (f.feeder==='All Feeders' || otsDrop(c.feeder)===f.feeder) &&
       (f.tariff==='All Tariff' || c.tariff===f.tariff) &&
       otsMatchesType(c, f.type) &&
@@ -9140,6 +9194,7 @@ function otsApplyListFilter(){
         '<td style="padding:5px;">'+(i+1)+'</td>' +
         '<td style="padding:5px;">'+otsEsc(c.id)+'</td>' +
         '<td style="padding:5px;white-space:nowrap;">'+otsEsc(c.name)+nvBadge+'</td>' +
+        '<td style="padding:5px;white-space:nowrap;">'+(c.status ? '<span style="background:'+otsStatusColor(c.status)+';color:#fff;font-size:9.5px;font-weight:700;padding:1px 5px;border-radius:4px;">'+otsEsc(c.status)+'</span>' : '')+'</td>' +
         '<td style="padding:5px;">'+otsEsc(c.addr)+'</td>' +
         '<td style="padding:5px;">'+otsEsc(c.mobile)+'</td>' +
         '<td style="padding:5px;">'+otsEsc(otsDrop(c.ss))+'</td>' +
@@ -9151,7 +9206,7 @@ function otsApplyListFilter(){
         '<td style="padding:5px;text-align:right;">'+otsInr(c.out)+'</td>' +
         '<td style="padding:5px;text-align:right;">'+otsInr(c.lpsc)+'</td>' +
       '</tr>';
-    }).join('') || '<tr><td colspan="13" style="padding:20px;text-align:center;color:var(--muted);">कोई उपभोक्ता नहीं मिला</td></tr>';
+    }).join('') || '<tr><td colspan="14" style="padding:20px;text-align:center;color:var(--muted);">कोई उपभोक्ता नहीं मिला</td></tr>';
   }
   var moreEl = gel('ots-l-more');
   if(moreEl) moreEl.textContent = rows.length > SHOW_CAP ? ('सूची में ऊपर पहले '+SHOW_CAP+' उपभोक्ता दिखाए गए हैं — PDF Download में सभी '+rows.length+' शामिल होंगे।') : '';
@@ -9338,7 +9393,7 @@ function otsRenderSummary(){
   v.innerHTML =
     '<div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:10px;">' +
       otsSelectHtml('ots-s-je','JE', otsJeOptions(), otsSumF.je, 'otsSumChange(\'je\',this.value)') +
-      otsSelectHtml('ots-s-ss','SUBSTATION', otsSsOptionsFor(otsSumF.je), otsSumF.ss, 'otsSumChange(\'ss\',this.value)') +
+      otsSelectHtml('ots-s-ss','SUBSTATION', otsSsOptionsFor(otsSumF.je, otsSumMatchOther), otsSumF.ss, 'otsSumChange(\'ss\',this.value)') +
       otsSelectHtml('ots-s-tariff','TARIFF', otsTariffOptions(), otsSumF.tariff, 'otsSumChange(\'tariff\',this.value)') +
       otsSelectHtml('ots-s-type','DEFAULTER TYPE', OTS_TYPE_OPTIONS, otsSumF.type, 'otsSumChange(\'type\',this.value)') +
       otsSelectHtml('ots-s-status','STATUS', OTS_STATUS_OPTIONS, otsSumF.status, 'otsSumChange(\'status\',this.value)') +
@@ -9353,14 +9408,18 @@ function otsSumChange(field, value){
   otsSumF[field] = value;
   if(field === 'je'){ otsSumF.ss = 'All Substations'; otsRenderSummary(); return; }
   if(field === 'ss'){ otsRenderSummary(); return; }
-  otsApplySummary();
+  // tariff/type/status/nv changed — reset ss if it's no longer a valid cascaded option, then
+  // re-render to refresh the SS dropdown's option list.
+  var ssOpts = otsSsOptionsFor(otsSumF.je, otsSumMatchOther);
+  if(ssOpts.indexOf(otsSumF.ss) === -1) otsSumF.ss = 'All Substations';
+  otsRenderSummary();
 }
 
 function otsSumFiltered(){
   var f = otsSumF;
   return OTS_DATA.filter(function(c){
     return (f.je==='All JE' || c.je===f.je) &&
-      (f.ss==='All Substations' || otsDrop(c.ss)===f.ss) &&
+      (f.ss==='All Substations' || (f.ss===OTS_OTHER_SS ? !c.je : otsDrop(c.ss)===f.ss)) &&
       (f.tariff==='All Tariff' || c.tariff===f.tariff) &&
       otsMatchesType(c, f.type) &&
       (f.status==='All' || (f.status==='Active Consumer' ? c.active : !c.active)) &&
@@ -9474,7 +9533,7 @@ function otsRenderField(){
   v.innerHTML =
     '<div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:10px;">' +
       otsSelectHtml('ots-f-je','JE', otsJeOptions(), otsFieldF.je, 'otsFieldChange(\'je\',this.value)') +
-      otsSelectHtml('ots-f-ss','SUBSTATION', otsSsOptionsFor(otsFieldF.je), otsFieldF.ss, 'otsFieldChange(\'ss\',this.value)') +
+      otsSelectHtml('ots-f-ss','SUBSTATION', otsSsOptionsFor(otsFieldF.je, otsFieldMatchOther), otsFieldF.ss, 'otsFieldChange(\'ss\',this.value)') +
       otsSelectHtml('ots-f-tariff','TARIFF', ['All Tariff','LMV1','LMV2'], otsFieldF.tariff, 'otsFieldChange(\'tariff\',this.value)') +
       otsSelectHtml('ots-f-sm','SM STATUS', OTS_SM_OPTIONS, otsFieldF.sm, 'otsFieldChange(\'sm\',this.value)') +
       otsSelectHtml('ots-f-status','STATUS', OTS_STATUS_OPTIONS, otsFieldF.status, 'otsFieldChange(\'status\',this.value)') +
@@ -9491,14 +9550,19 @@ function otsRenderField(){
 function otsFieldChange(field, value){
   otsFieldF[field] = value;
   if(field === 'je'){ otsFieldF.ss = 'All Substations'; otsRenderField(); return; }
-  otsApplyField();
+  if(field === 'ss' || field === 'q'){ otsApplyField(); return; }
+  // tariff/sm/status/nv changed — reset ss if it's no longer a valid cascaded option, then
+  // re-render to refresh the SS dropdown's option list.
+  var ssOpts = otsSsOptionsFor(otsFieldF.je, otsFieldMatchOther);
+  if(ssOpts.indexOf(otsFieldF.ss) === -1) otsFieldF.ss = 'All Substations';
+  otsRenderField();
 }
 
 function otsFieldFiltered(){
   var f = otsFieldF;
   var rows = OTS_DATA.filter(function(c){
     return (f.je==='All JE' || c.je===f.je) &&
-      (f.ss==='All Substations' || otsDrop(c.ss)===f.ss) &&
+      (f.ss==='All Substations' || (f.ss===OTS_OTHER_SS ? !c.je : otsDrop(c.ss)===f.ss)) &&
       (f.tariff==='All Tariff' || c.tariff===f.tariff) &&
       otsMatchesSm(c, f.sm) &&
       (f.status==='All' || (f.status==='Active Consumer' ? c.active : !c.active)) &&
@@ -9529,10 +9593,19 @@ function otsApplyField(){
     var smLabel = c.sm ? (c.dc ? '🔴 Smart — Still DC' : '🟢 Smart — Reconnected/OK') : 'Non-SM';
     var nvBadge = c.nvFlag==='NP' ? ' <span style="background:#B8860B;color:#fff;font-size:10px;font-weight:700;padding:2px 6px;border-radius:4px;">NP</span>'
                 : c.nvFlag==='LU' ? ' <span style="background:#6A1B9A;color:#fff;font-size:10px;font-weight:700;padding:2px 6px;border-radius:4px;">LU</span>' : '';
+    // (28-Dec-2026) master CON_STATUS, already carried in ots_data.json's "status" field but
+    // never shown anywhere in this view before — small coloured badge, same style as NP/LU.
+    var statusBadge = c.status ? ' <span style="background:'+otsStatusColor(c.status)+';color:#fff;font-size:10px;font-weight:700;padding:2px 6px;border-radius:4px;">'+otsEsc(c.status)+'</span>' : '';
+    // (28-Dec-2026) ~18% of consumers have no SS and/or no FEEDER on file -- was always printed
+    // as "X / Y" regardless, so a blank one left a bare "/" with nothing on either side. Only
+    // join with " / " when both sides actually have something; show whichever single one exists
+    // alone; "—" only when neither does.
+    var ssF = otsDrop(c.ss), fdF = otsDrop(c.feeder);
+    var ssFeederLabel = (ssF && fdF) ? (ssF+' / '+fdF) : (ssF || fdF || '—');
     var distLabel = otsFieldMyLoc ? (' | 📍 '+(c._dist===Infinity?'दूरी अज्ञात':c._dist.toFixed(1)+' km')) : '';
     return '<div onclick="otsShowFieldDetail('+i+')" style="padding:10px;border-bottom:1px solid #eee;cursor:pointer;" onmouseover="this.style.background=\'#F8FAFC\'" onmouseout="this.style.background=\'#fff\'">' +
-      '<div style="font-weight:700;">'+otsEsc(c.name)+' <span style="font-weight:400;color:var(--muted);">— '+otsEsc(c.id)+'</span>'+nvBadge+'</div>' +
-      '<div style="font-size:12.5px;color:var(--muted);">'+otsEsc(otsDrop(c.ss))+' / '+otsEsc(otsDrop(c.feeder))+' | '+otsEsc(c.tariff)+' '+(c.load||0)+'kW | '+smLabel+' | बकाया ₹'+otsInr(c.out)+distLabel+'</div>' +
+      '<div style="font-weight:700;">'+otsEsc(c.name)+' <span style="font-weight:400;color:var(--muted);">— '+otsEsc(c.id)+'</span>'+nvBadge+statusBadge+'</div>' +
+      '<div style="font-size:12.5px;color:var(--muted);">'+otsEsc(ssFeederLabel)+' | '+otsEsc(c.tariff)+' '+(c.load||0)+'kW | '+smLabel+' | बकाया ₹'+otsInr(c.out)+distLabel+'</div>' +
     '</div>';
   }).join('') + (rows.length > SHOW_CAP ? '<div style="padding:8px;color:var(--muted);font-size:12.5px;">ऊपर पहले '+SHOW_CAP+' दिखाए गए हैं — फ़िल्टर संकरा करें और उपभोक्ता देखें।</div>' : '');
   list.dataset.rows = JSON.stringify(rows.slice(0, SHOW_CAP));
@@ -9586,7 +9659,7 @@ function otsShowFieldDetail(idx){
         'Name: '+otsEsc(c.name)+'\nAccount ID: '+otsEsc(c.id)+'\nMobile: '+otsEsc(c.mobile)+'\nAddress: '+otsEsc(c.addr)+'\n\n' +
         'Substation: '+otsEsc(c.ss)+'\nFeeder: '+otsEsc(c.feeder)+'\nJE: '+otsEsc(c.je)+'\n\n' +
         'Tariff: '+otsEsc(c.tariff)+'   Load: '+(c.load||0)+' kW\nMeter No: '+otsEsc(c.meter)+'\nMeter Status: '+smStatus+'\n' +
-        'Status: '+(c.active?'Active Consumer':'Non Active')+(c.nvFlag?('   |   NV Flag: '+otsEsc(c.nvFlag)):'')+'\n\n' +
+        'Status: '+(c.active?'Active Consumer':'Non Active')+(c.status?('   ('+otsEsc(c.status)+')'):'')+(c.nvFlag?('   |   NV Flag: '+otsEsc(c.nvFlag)):'')+'\n\n' +
         'Current Outstanding: Rs '+otsInr(c.out)+'\nLPSC (Surcharge): Rs '+otsInr(c.lpsc)+'\n\n' +
         '--- BBSY Phase-wise (100/50/25% surcharge waiver) ---\n' +
         'Phase 1 (Jan-2027): Rs '+ph1+'\nPhase 2 (Feb-2027): Rs '+ph2+'\nPhase 3 (Mar-2027): Rs '+ph3 +
