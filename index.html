@@ -9216,12 +9216,16 @@ function otsExportListPdf(){
   var subheaderText = 'NP = NEVER PAID: '+npCount+'   |   LU = LONG UNPAID: '+luCount+
     '   |   SM DC = SM DC: '+smDcCount+'   |   Feeder-wise, location sorted';
   var footerLeft = ssLabel+' | Consumers: '+rows.length.toLocaleString()+
-    ' | Total OUT.AMT: '+otsInr(totalOut)+' | NOV LPSC: '+otsInr(totalLpsc);
+    ' | Total OUT.AMT: '+otsInr(totalOut)+' | NOV SURCHARGE: '+otsInr(totalLpsc);
 
-  // Same column set/order as the reference report: OUT.AMT, then NOV LPSC, then LP AMT/LP DATE
-  // (no separate trailing SURCHARGE column — LPSC moved right after OUT.AMT and relabeled).
-  var heads  = ['#','ACCT ID','NAME','MOBILE','ADDRESS','METER NO','TRF','LD','OUT.AMT','NOV LPSC','LP AMT','LP DATE'];
-  var widths = [20.72,51.80,83.35,51.80,228.49,58.70,28.97,24.56,48.35,43.45,43.35,48.35]; // pt, same total width as before
+  // Same column set/order as the reference report: OUT.AMT, then NOV SURCHARGE, then LAST
+  // PAYMENT AMOUNT/LAST PAYMENT DATE (28-Dec-2026: full column labels, matching the app).
+  var heads  = ['#','ACCT ID','NAME','MOBILE','ADDRESS','METER NO','TRF','LD','OUT.AMT','NOV SURCHARGE','LAST PAYMENT AMOUNT','LAST PAYMENT DATE','ATR'];
+  // pt, sums to 731.89 (28-Dec-2026): the 3 renamed headers only need enough width to wrap to 2
+  // lines (autoTable wraps by default), not a full single line — narrower than before — and a new
+  // blank ATR (remark) column was added at the end with the space that freed up (plus a bit more
+  // from ADDRESS).
+  var widths = [20.72,51.80,83.35,51.80,130.64,58.70,28.97,24.56,48.35,54.0,62.0,62.0,55.0];
   var columnStyles = {
     0:{cellWidth:widths[0], halign:'center'},
     1:{cellWidth:widths[1]},
@@ -9234,12 +9238,14 @@ function otsExportListPdf(){
     8:{cellWidth:widths[8], halign:'right'},
     9:{cellWidth:widths[9], halign:'right'},
     10:{cellWidth:widths[10], halign:'right'},
-    11:{cellWidth:widths[11], halign:'center'}
+    11:{cellWidth:widths[11], halign:'center'},
+    12:{cellWidth:widths[12]}
   };
   var NAME_COL = 2;
 
-  // NP/LU/SM-DC tag shown directly under the name (matches the reference report's small
-  // maroon-text tags) — "" when none of these apply, same as the reference leaving it blank.
+  // NP/LU/SM-DC tag shown directly under the ACCT ID (28-Dec-2026: moved from under NAME to
+  // match the Android app's export, so a long/ellipsized name is never crowded by the tag)
+  // — "" when none of these apply, same as the reference leaving it blank.
   function tagFor(c){
     var parts = [];
     if(c.nvFlag==='LU') parts.push('LU');
@@ -9266,7 +9272,7 @@ function otsExportListPdf(){
     var ordered = nnRouteSortOts(groups[fname]);
     var groupTotal = ordered.reduce(function(s,c){return s+(c.out||0);},0);
     var groupBody = [[{ content: 'FEEDER: '+fname+'   ('+ordered.length+' consumers, OUT.AMT '+
-      Math.round(groupTotal).toLocaleString('en-IN')+')', colSpan: 12,
+      Math.round(groupTotal).toLocaleString('en-IN')+')', colSpan: 13,
       styles: { fillColor:[53,91,153], textColor:[255,255,255], fontStyle:'bold', halign:'left', fontSize:7.6 } }]];
     ordered.forEach(function(c){
       rank++;
@@ -9274,8 +9280,8 @@ function otsExportListPdf(){
       var span = tag ? 2 : 1;
       groupBody.push([
         {content: rank, rowSpan: span},
-        {content: c.id||'', rowSpan: span},
-        {content: c.name||''},
+        {content: c.id||''},
+        {content: c.name||'', rowSpan: span},
         {content: c.mobile||'', rowSpan: span},
         {content: c.addr||'', rowSpan: span},
         {content: c.meter||'', rowSpan: span},
@@ -9284,7 +9290,8 @@ function otsExportListPdf(){
         {content: Math.round(c.out||0).toLocaleString('en-IN'), rowSpan: span},
         {content: Math.round(c.lpsc||0).toLocaleString('en-IN'), rowSpan: span},
         {content: Math.round(c.lpamt||0).toLocaleString('en-IN'), rowSpan: span},
-        {content: c.lpdate||'', rowSpan: span}
+        {content: c.lpdate||'', rowSpan: span},
+        {content: '', rowSpan: span} // ATR — blank, for a hand-written remark after printing
       ]);
       if(tag){
         groupBody.push([{content: tag, styles:{textColor:[140,20,20], fontStyle:'bold', fontSize:6}}]);
@@ -9305,6 +9312,7 @@ function otsExportListPdf(){
       styles: { font:'helvetica', fontSize:7.33, cellPadding:2, lineColor:[170,170,170], lineWidth:0.5, overflow:'linebreak', valign:'top' },
       headStyles: { fillColor:[31,55,99], textColor:[255,255,255], fontStyle:'bold', fontSize:7.33 },
       columnStyles: columnStyles,
+      showHead: 'everyPage', // explicit (28-Dec-2026): column header row repeats on every page
       didDrawPage: function(){ if(doc.internal.getCurrentPageInfo().pageNumber>1) drawPageHeader(); }
     });
   });
