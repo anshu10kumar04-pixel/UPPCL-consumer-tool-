@@ -1,6 +1,6 @@
 {
-  "versionCode": 4,
-  "versionName": "1.3",
+  "versionCode": 5,
+  "versionName": "1.4",
   "apkUrl": "https://raw.githubusercontent.com/anshu10kumar04-pixel/UPPCL-consumer-tool-/main/COMMERCIAL2JHS.apk",
-  "notes": "OTS WhatsApp संदेश अब आधिकारिक भाषा में, उपभोक्ता के विवरण (खाता/नाम/भार/श्रेणी/बकाया/सरचार्ज) और पंजीकरण लिंक सहित"
+  "notes": "भेजने की स्क्रीन अब सिर्फ 4 बटन (विवरण/नोटिस भेजें + भेज दिया/नहीं भेजा); अपडेट-चेक अब हर बार ऐप खोलने पर भी काम करेगा (पहले सिर्फ कोल्ड-स्टार्ट पर चलता था)"
 }
