@@ -1,6 +1,6 @@
 {
-  "versionCode": 5,
-  "versionName": "1.4",
+  "versionCode": 6,
+  "versionName": "1.5",
   "apkUrl": "https://raw.githubusercontent.com/anshu10kumar04-pixel/UPPCL-consumer-tool-/main/COMMERCIAL2JHS.apk",
-  "notes": "भेजने की स्क्रीन अब सिर्फ 4 बटन (विवरण/नोटिस भेजें + भेज दिया/नहीं भेजा); अपडेट-चेक अब हर बार ऐप खोलने पर भी काम करेगा (पहले सिर्फ कोल्ड-स्टार्ट पर चलता था)"
+  "notes": "Send screen simplified to just 4 buttons (send details/notice + sent/not sent); update-check now works every time you reopen the app (earlier it only ran on a cold start); download progress now shows percentage"
 }
