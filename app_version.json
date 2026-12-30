@@ -1,6 +1,6 @@
 {
-  "versionCode": 7,
-  "versionName": "1.6",
+  "versionCode": 8,
+  "versionName": "1.7",
   "apkUrl": "https://raw.githubusercontent.com/anshu10kumar04-pixel/UPPCL-consumer-tool-/main/COMMERCIAL2JHS.apk",
-  "notes": "Caller ID card now stays visible through the call and after it disconnects (earlier it closed the instant you answered); added WhatsApp/Text forward buttons on the card"
+  "notes": "Field Activity: added Feeder filter (JE to SS to Feeder cascade, same as List screen); consumer cards now show a WhatsApp Sent / Pending badge"
 }
