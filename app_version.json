@@ -1,6 +1,6 @@
 {
-  "versionCode": 8,
-  "versionName": "1.7",
+  "versionCode": 9,
+  "versionName": "1.8",
   "apkUrl": "https://raw.githubusercontent.com/anshu10kumar04-pixel/UPPCL-consumer-tool-/main/COMMERCIAL2JHS.apk",
-  "notes": "Field Activity: added Feeder filter (JE to SS to Feeder cascade, same as List screen); consumer cards now show a WhatsApp Sent / Pending badge"
+  "notes": "Fixed: update popup wasn't showing when reopening the app soon after a previous open, even with a new version live on GitHub"
 }
