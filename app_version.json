@@ -1,6 +1,6 @@
 {
-  "versionCode": 6,
-  "versionName": "1.5",
+  "versionCode": 7,
+  "versionName": "1.6",
   "apkUrl": "https://raw.githubusercontent.com/anshu10kumar04-pixel/UPPCL-consumer-tool-/main/COMMERCIAL2JHS.apk",
-  "notes": "Send screen simplified to just 4 buttons (send details/notice + sent/not sent); update-check now works every time you reopen the app (earlier it only ran on a cold start); download progress now shows percentage"
+  "notes": "Caller ID card now stays visible through the call and after it disconnects (earlier it closed the instant you answered); added WhatsApp/Text forward buttons on the card"
 }
